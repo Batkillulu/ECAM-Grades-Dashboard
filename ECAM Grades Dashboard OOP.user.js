@@ -57,7 +57,7 @@
 //#endregion 
 
 //@ts-check
-/** @typedef {"en"|"fr"} Language */
+/** @typedef { "en" | "fr" } Language */
 
 
 //#region — General functions —
@@ -3567,19 +3567,16 @@
         // MARK:                  — constructor —
         /**
          *
-         * @param {string} htmlClassName Name of the HTML class of ***this*** {@link Card}'s outerHTML.
-         * @param {string} id Id of ***this*** {@link Card}'s outerHTML.
-         * @param {HTMLElement|Card|undefined} parent Parent
+         * @param {Object} param0
+         * @param {string}              [param0.htmlClassName] Name of the HTML class of ***this*** {@link Card}'s outerHTML.
+         * @param {string}              [param0.id] Id of ***this*** {@link Card}'s outerHTML.
+         * @param {HTMLElement|Card}    [param0.parent] Parent
          */
-        constructor(htmlClassName, id, parent=undefined) {
-            if (typeof htmlClassName != "string") { throw new TypeError("Improper Card construction: wrong 'className' argument type, was expecting a string.") }
-            if (typeof id != "string") { throw new TypeError("Improper Card construction: wrong 'id' argument type, was expecting a string.") }
-            if (!(parent instanceof HTMLElement || parent instanceof Card || parent == undefined)) { throw new TypeError("Improper Card construction: wrong 'parent' argument type, was expecting an HTMLElement, a Card, or left undefined.") }
-
+        constructor({htmlClassName, id, parent}) {
 
             this.#html = document.createElement("div");
-            this.#html.className = htmlClassName;
-            this.#html.id = id;
+            if (htmlClassName) this.#html.className = htmlClassName;
+            if (id) this.#html.id = id;
 
             if (parent instanceof HTMLElement)  parent.appendChild(this.#html);
             else if (parent instanceof Card)    parent.html.appendChild(this.#html);
@@ -3655,7 +3652,7 @@
             const moduleName    = subject.module instanceof Module ? subject.module.name : subject.module;
             const semesterName  = subject.semester instanceof Semester ? subject.semester.number : subject.semester;
 
-            super("subject-card", "subject-card-"+subject.name.replaceSpacesWithDashes()+"-from-"+moduleName?.replaceSpacesWithDashes()+"-in-semester-"+semesterName);
+            super({htmlClassName: "subject-card", id: "subject-card-"+subject.name.replaceSpacesWithDashes()+"-from-"+moduleName?.replaceSpacesWithDashes()+"-in-semester-"+semesterName});
 
             this.#subject = subject;
         }
@@ -3723,7 +3720,7 @@
         constructor(module) {
             const semesterName  = module.semester instanceof Semester ? module.semester.number : module.semester;
 
-            super("module-card", "module-card-"+module.name.replaceSpacesWithDashes()+"-in-semester-"+semesterName);
+            super({htmlClassName: "module-card", id: "module-card-"+module.name.replaceSpacesWithDashes()+"-in-semester-"+semesterName});
 
             this.#module = module;
             this.#semester = module.semester;
@@ -3779,7 +3776,7 @@
          */
         constructor(semester) {
             if (!(semester instanceof Semester)) { throw new TypeError("Improper SemesterCard construction: wrong 'semester' argument type, was expecting a Semester") }
-            super("semester-card", "semester-card-"+semester.number);
+            super({htmlClassName: "semester-card", id: "semester-card-"+semester.number});
 
             this.#semester = semester;
         }
@@ -3797,6 +3794,23 @@
         //#endregion                — encapsulation —
     }
     /** @type {any} */ (globalThis).SemesterCard = SemesterCard;
+
+
+
+    // MARK: ———              MODAL              ———
+    class Modal {
+
+
+
+
+
+        // MARK:                  — properties —
+        //#region 
+
+        //#endregion 
+
+    }
+    /** @type {any} */ (globalThis).Modal = Modal;
 //#endregion FRONTEND
 
 
@@ -3860,11 +3874,41 @@ class ECAMDashboard {
         };
 
 
+
         /**
-         * Array of all the {@link Grade}s of the user. 
-         * @type {Grade[]}
+         * Global average of the user.
+         * @type {number}
          */
-        grades          = [];
+        average = NaN;
+
+        /**
+         * Global average of the user's class.
+         * @type {number}
+         */
+        classAvg = NaN;
+
+
+
+        /**
+         * Controls whether the dashboard is to operate in offline mode.
+         * @type {boolean}
+         */
+        offline = false;
+
+
+
+
+        /**
+         * Array of all the {@link Semester}s of the user. 
+         * @type {(Semester|undefined)[]}
+         */
+        semesters       = [];
+
+        /**
+         * Array of all the {@link Module}s of the user. 
+         * @type {Module[]}
+         */
+        modules         = [];
 
         /**
          * Array of all the {@link Subject}s of the user. 
@@ -3873,22 +3917,16 @@ class ECAMDashboard {
         subjects        = [];
 
         /**
-         * Array of all the {@link Module}s of the user. 
-         * @type {Module[]}
+         * Array of all the {@link Grade}s of the user. 
+         * @type {Grade[]}
          */
-        modules         = [];
-        
-        /**
-         * Array of all the {@link Semester}s of the user. 
-         * @type {(Semester|undefined)[]}
-         */
-        semesters       = [];
+        grades          = [];
 
         /**
          * Fallback semester.
          * @readonly
          */
-        unknownSemester = this.addSemester(0);
+        semester0 = this.addSemester(0);
 
         /**
          * Array of all the non-read {@link Grade}s of the user. 
@@ -3936,20 +3974,6 @@ class ECAMDashboard {
          */
         moduleConfig = this.retrieveCachedModuleConfig();
 
-
-
-        /**
-         * Global average of the user.
-         * @type {number}
-         */
-        average = NaN;
-
-        /**
-         * Global average of the user's class.
-         * @type {number}
-         */
-        classAvg = NaN;
-
         /**
          * @type {Settings}
          * @readonly
@@ -3961,9 +3985,6 @@ class ECAMDashboard {
          * @readonly
          */
         keyboardShortcuts = this.retrieveCachedKeyboardShortcuts();
-
-
-        offline = false;
 
     //#endregion                  — properties —
 
@@ -4153,7 +4174,7 @@ class ECAMDashboard {
                                 const prof      = cells[4].textContent.trim();
                                 const date      = cells[5].textContent.trim();
                                 const semMatch  = label.match(/Semester\s+(\d+)/i);
-                                const semester  = semMatch ? parseInt(semMatch[1]) : this.unknownSemester.number;
+                                const semester  = semMatch ? parseInt(semMatch[1]) : this.semester0.number;
                                 const parts     = label.split(" - ").map(p => p.trim());
                                 const subject   = parts.length >= 3 ? parts.slice(1,-1).join(" - ") : label;
                                 const title     = parts.length >= 2 ? parts.at(-1) : "";
@@ -5177,10 +5198,15 @@ class ECAMDashboard {
 
 
             // MARK: cacheModuleConfig()
-            cacheModuleConfig() {
+            /**
+             * 
+             * @param {any} [moduleConfig] 
+             * @returns {this}
+             */
+            cacheModuleConfig(moduleConfig=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.moduleConfig, 
-                    JSON.stringify(this.moduleConfig, (key, value) => { if (key === "__object__") return undefined; else return value; })
+                    JSON.stringify(moduleConfig ? moduleConfig : this.moduleConfig, (key, value) => { if (key === "__object__") return undefined; else return value; })
                 );
 
                 return this;
@@ -5200,7 +5226,8 @@ class ECAMDashboard {
 
                 if (moduleConfigStringified) {
                     // Preparing the Semester, Module and Subject objects from the moduleConfig
-                    out = JSON.parse( moduleConfigStringified );
+                    try { out = JSON.parse( moduleConfigStringified ); }
+                    catch(e) { out = {} }
 
                     for (const _sem of Object.keys(out)) {
                         const sem = parseInt(_sem);
@@ -5225,7 +5252,7 @@ class ECAMDashboard {
 
                     if (oldModuleConfigStringified) {
                         // If old moduleConfig found, translate it to v3 and prepare the Semester, Module and Subject objects from it
-                        const oldModuleConfig = JSON.parse(oldModuleConfigStringified);
+                        const oldModuleConfig = JSON.parse(oldModuleConfigStringified || "{}") || {};
 
                         for (const _sem of Object.keys(oldModuleConfig)) {
                             const sem = parseInt(_sem);
@@ -5268,7 +5295,7 @@ class ECAMDashboard {
                         }
                     }
 
-                    this.cacheModuleConfig();
+                    this.cacheModuleConfig(out);
                     // TODO: localStorage.removeItem("ECAM_DASHBOARD_MODULE_CONFIG");
 
                 }
@@ -5285,13 +5312,12 @@ class ECAMDashboard {
             // TODO
             /**
              * Saves the simulated {@link Grade}s into the cache of the user.
+             * @param {any} [value] 
              */
-            cacheSimGrades() {
-                // JSON.stringify(this.sim, (_key, value) => { return value.toString() });
-
+            cacheSimGrades(value=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.simGrades, 
-                    Array(this.sim).join(" "+Grade.gradesSeparator+" ")
+                    Array(value ? value : this.sim).join(" "+Grade.gradesSeparator+" ")
                 );
                 return this;
             }
@@ -5305,14 +5331,18 @@ class ECAMDashboard {
             retrieveCachedSimGrades() {
                 /** @type { Grade[] } */
                 let newSim = [];
-                const simGradesStringified = localStorage.getItem(ECAMDashboard.cacheKeys.simGrades);
 
-                if (simGradesStringified) { 
-                    // newSim = JSON.parse(
-                    //     localStorage.getItem(ECAMDashboard.cacheKeys.cachedSimGrades), (_key, value) => { return Grade.fromString(value, this) } 
-                    // ) || []; 
+                /** @type {string|null} */
+                let simGradesStringified = "[]";
+                try { simGradesStringified = localStorage.getItem(ECAMDashboard.cacheKeys.simGrades); }
+                catch(e) {}
 
-                    (localStorage.getItem(ECAMDashboard.cacheKeys.simGrades) || "[]" ).split(Grade.gradesSeparator).forEach(g => {
+                if (simGradesStringified) {
+                    simGradesStringified
+                    .trim()
+                    .substring(1, simGradesStringified.length-1)
+                    .split(Grade.gradesSeparator)
+                    .forEach(g => {
                         const parsedGrade = this.gradeFromString(g);
                         if (parsedGrade) newSim.push(parsedGrade);
                     })
@@ -5368,7 +5398,7 @@ class ECAMDashboard {
                         }
                     }
 
-                    this.cacheSimGrades()
+                    this.cacheSimGrades(newSim)
                     // TODO: localStorage.removeItem("ECAM_DASHBOARD_SIM_GRADES");
                 }
 
@@ -5382,10 +5412,15 @@ class ECAMDashboard {
 
 
             // MARK: cacheSettings()
-            cacheSettings() {
+            /**
+             * 
+             * @param {Settings} [value] 
+             * @returns {this}
+             */
+            cacheSettings(value=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.settings, 
-                    this.settings.toCacheString()
+                    (value ? value?.toCacheString() : this.settings?.toCacheString()) || "[]"
                 );
                 return this;
             }
@@ -5408,7 +5443,7 @@ class ECAMDashboard {
                         return value?.value !== undefined ? value.value : value;
                     }));
 
-                    this.cacheSettings();
+                    this.cacheSettings(out);
                     // TODO: localStorage.removeItem('ECAM_DASHBOARD_SETTINGS');
                 }
 
@@ -5419,10 +5454,14 @@ class ECAMDashboard {
 
 
             // MARK: cacheKeyboardShortcuts
-            cacheKeyboardShortcuts() {
+            /**
+             * 
+             * @param {KeyboardShortcuts} [value] 
+             */
+            cacheKeyboardShortcuts(value=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.keyboardShortcuts,
-                    this.keyboardShortcuts.toCacheString()
+                    value ? value.toCacheString() : this.keyboardShortcuts.toCacheString()
                 );
             }
 
@@ -5432,8 +5471,10 @@ class ECAMDashboard {
             retrieveCachedKeyboardShortcuts() {
                 const stringifiedKeyboardShortcuts = localStorage.getItem(ECAMDashboard.cacheKeys.keyboardShortcuts);
                 const parsedKeyboardShortcuts = JSON.parse(stringifiedKeyboardShortcuts || "{}");
-
-                return new KeyboardShortcuts(parsedKeyboardShortcuts);
+                const out = new KeyboardShortcuts(parsedKeyboardShortcuts);
+                
+                this.cacheKeyboardShortcuts(out)
+                return out;
             }
 
 
@@ -5464,8 +5505,8 @@ class ECAMDashboard {
 
                 // this.average = Semester.average(...this.semesters)
                 // this.classAvg = Semester.classAverage(...this.semesters)
-                this.average = Grade.average(...this.grades)
-                this.classAvg = Grade.classAverage(...this.grades)
+                this.average = Grade.average(...this.grades);
+                this.classAvg = Grade.classAverage(...this.grades);
 
                 return this;
             }
