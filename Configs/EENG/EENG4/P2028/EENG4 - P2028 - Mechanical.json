@@ -36,11 +36,11 @@
       "Systems Engineering 7": {
         "subjects": [
           "Multibody Dynamics Systems",
-          "Electrical Machines & Drives"
+          "Electrical Machines and Drives"
         ],
         "coefficients": {
           "Multibody Dynamics Systems": 50,
-          "Electrical Machines & Drives": 50
+          "Electrical Machines and Drives": 50
         }
       },
       "Applied Internship": {
