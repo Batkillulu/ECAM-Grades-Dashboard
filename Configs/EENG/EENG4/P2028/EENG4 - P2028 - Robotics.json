@@ -36,11 +36,11 @@
       "Systems Engineering 7": {
         "subjects": [
           "Multibody Dynamics Systems",
-          "Electrical Machines & Drives"
+          "Electrical Machines and Drives"
         ],
         "coefficients": {
           "Multibody Dynamics Systems": 50,
-          "Electrical Machines & Drives": 50
+          "Electrical Machines and Drives": 50
         }
       },
       "Applied Internship": {
@@ -72,7 +72,7 @@
           "Control Theory 2a (Digital Control Systems)",
           "Control Theory 2b (Multivariable Control Systems)",
           "Advanced Robotics",
-          "IT & Robotics Labs"
+          "IT and Robotic Labs"
         ],
         "coefficients": {
           "Control Theory 2a (Digital Control Systems)": 20,
