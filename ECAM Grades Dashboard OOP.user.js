@@ -59,8 +59,32 @@
 //#endregion 
 
 //@ts-check
+
+//#region typedef's
 /** @typedef { "en" | "fr" } Language */
 /** @typedef {"alt"|"ctrl"|"shift"|"meta"|"repeated"} KeyModifier */
+/** 
+ * @typedef {{
+ *      [semesterNumber: number]: {
+ *          __object__: Semester,
+ *          __modules__: string[],
+ *          modules: {
+ *              [moduleName: string]: {
+ *                  __object__: Module,
+ *                  __subjects__: string[],
+ *                  subjects: {
+ *                      [subjectName: string]: {
+ *                          __object__: Subject, 
+ *                          coefficient: number 
+ *                      }
+ *                  }
+ *              }
+ *          }
+ *      }
+ * }} ModuleConfig
+ */
+//#endregion 
+
 
 
 //#region — General functions —
@@ -86,14 +110,64 @@
 
 
 
+        //#region ———              OBJECT             ———
+
+
+
+
+
+            // MARK: isConstructible()
+            Object.prototype.isConstructible = function () {
+                if (typeof this !== "function") return false;
+
+                try {
+                    Reflect.construct(String, [], this); // "value" as newTarget, doesn't actually run value's body meaningfully but validates [[Construct]]
+                    return true;
+                } catch { return false; }
+            }
+
+
+
+            // MARK: isClass()
+            Object.prototype.isClass = function() {
+                if (typeof this !== "function") return false;
+                return /^class[\s{]/.test(Function.prototype.toString.call(this));
+            };
+
+
+
+            // MARK: isArguments()
+            Object.prototype.isArguments = function () {
+                return Object.prototype.toString.call(this) === "[object Arguments]";
+            };
+
+
+            // To avoid the functions from being enumerable (so that it doesn't appear in a for...in)
+            Object.defineProperties(Object.prototype, {
+                isConstructible:    { writable: true, configurable: true, enumerable: false },
+                isClass:            { writable: true, configurable: true, enumerable: false },
+                isArguments:        { writable: true, configurable: true, enumerable: false },
+            })
+
+        //#endregion 
 
 
 
         //#region ———              STRING              ———
 
+
+
+
+            // MARK: replaceSpacesWithDashes()
             String.prototype.replaceSpacesWithDashes = function () {
                 return String(this).replaceAll(/\s/ig, "-")
             };
+
+
+            // To avoid the functions from being enumerable (so that it doesn't appear in a for...in)
+            Object.defineProperties(String.prototype, {
+                replaceSpacesWithDashes: { writable: true, configurable: true, enumerable: false },
+            })
 
         //#endregion 
 
@@ -102,6 +176,10 @@
 
         //#region ———       KEYBOARDEVENT.     ———
 
+
+
+
+            // MARK: toString()
             KeyboardEvent.prototype.toString = function () {
                 return ""+
                     `${this.repeat ? "repeated " : ""}`+
@@ -113,6 +191,8 @@
                 ;
             }
 
+
+            // MARK: toRegExp()
             KeyboardEvent.prototype.toRegExp = function () {
                 return RegExp(""+
                     `(?<repeated>${this.repeat ? "repeated " : ""})`+
@@ -123,6 +203,13 @@
                     `(?<key>${this.key})`
                 );
             }
+
+
+            // To avoid the functions from being enumerable (so that it doesn't appear in a for...in)
+            Object.defineProperties(KeyboardEvent.prototype, {
+                toString:   { writable: true, configurable: true, enumerable: false },
+                toRegExp:   { writable: true, configurable: true, enumerable: false },
+            })
 
         //#endregion 
 
@@ -195,6 +282,14 @@
                 return found;
             };
 
+
+            // To avoid the functions from being enumerable (so that it doesn't appear in a for...in)
+            Object.defineProperties(Function.prototype, {
+                getArguments:           { writable: true, configurable: true, enumerable: false },
+                getArgument:            { writable: true, configurable: true, enumerable: false },
+                getArgumentFromValue:   { writable: true, configurable: true, enumerable: false },
+            });
+
         //#endregion 
 
 
@@ -209,36 +304,25 @@
     ;
 
 
-
-    // MARK: isConstructible()
-    Object.prototype.isConstructible = function () {
-        if (typeof this !== "function") return false;
-
-        try {
-            Reflect.construct(String, [], this); // "value" as newTarget, doesn't actually run value's body meaningfully but validates [[Construct]]
-            return true;
-        } catch { return false; }
-    }
-
-
-
-    // MARK: isClass()
-    Object.prototype.isClass = function() {
-        if (typeof this !== "function") return false;
-        return /^class[\s{]/.test(Function.prototype.toString.call(this));
-    };
-
-
-
-    // MARK: isArguments()
-    Object.prototype.isArguments = function () {
-        return Object.prototype.toString.call(this) === "[object Arguments]";
-    };
-
-
-
     // MARK:                   — internals —
     //#region
+
+
+        /**
+         * Gives the ordinal suffix corresponding to the given number.
+         * 
+         * An ordinal suffix is the particle after a number to indicate that it represents an index (-st, -nd, -rd, and -th).
+         * 
+         * @param {number} number The number from which the ordinal suffix is to be obtained.
+         * 
+         * @returns {string} The ordinal number correponding to the given number.
+         */
+        function th(number) {
+            if (number%100 === 11 || number%100 === 12 || number%100 === 13) {
+                return "th";
+            }
+            return number%10 === 1 ? "st" : (number%10 === 2 ? "nd" : (number%10 === 3 ? "rd" : "th"));
+        }
 
         /**
          * Finds the parameter-list source between the first `(` at `openIndex` and its matching `)`.
@@ -401,7 +485,7 @@
     /**
      * Class representing a grade.
      * 
-     * It has informations on the value of the grade, its name, its subject, its module, its semester, its coefficient, its date, ..., along with various statistics.
+     * It has informations on the value of the grade, its name, subject, module, semester, coefficient, date, ..., along with various statistics.
      */
     class Grade {
 
@@ -414,13 +498,13 @@
 
 
             /** 
-             * Value of ***this*** {@link Grade}, a positive float number no greater than 20. 
+             * Value of ***this*** {@link Grade}, a positive float number no greater than 100, as a %. 
              * @type {number}
              */
             #grade;
 
             /** 
-             * Value of the coefficient of ***this*** {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a percentage (%).
+             * Value of the coefficient of ***this*** {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             #coef;
@@ -439,7 +523,7 @@
             #date;
 
             /** 
-             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 20.
+             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             #classAvg = NaN;
@@ -463,7 +547,7 @@
             #semester;
 
             /** 
-             * Name of the teacher.s who published ***this*** {@link Grade} (default when no teacher was given: " — ") 
+             * Name of the teacher.s who published ***this*** {@link Grade} (default when no teacher was given: " — "). 
              * @type {string}
              */
             #prof;
@@ -481,14 +565,14 @@
             #read = false;
 
             /** 
-             * `true` if ***this*** {@link Grade} is a simulated grade, `false` otherwise. 
+             * `true` if ***this*** {@link Grade} is simulated, `false` otherwise. 
              * @type {boolean} 
              * @readonly
              */
             #isSim;
 
             /** 
-             * A 17-digits *wannabe-unique* id number for a simulated grade, built from the time stamp of its creation. 
+             * A 17-digits *wannabe-unique* id number for ***this*** {@link Grade} if it's simulated, built from the time stamp of its creation. `NaN` if it's a real {@link Grade}.
              * @type {number} 
              * @readonly
              */
@@ -497,7 +581,29 @@
 
 
             /**
-             * Separator used to separate the semester, the module, the subject and the title of a grade in its string representation.
+             * The denominator used for the display of the {@link Grade}s.
+             * @type {number}
+             */
+            static denominator = 100;
+
+
+            /**
+             * The denominator expected to be read from a string on the web site.
+             * @readonly
+             */
+            static parsedDenominator = 20;
+
+
+            /**
+             * Controls whether 0 is the lowest grade value (`false`) or if 1 is the highest grade value (`true`).
+             * @type {boolean}
+             */
+            static reverseOrderValue = false;
+
+
+
+            /**
+             * Separator used to separate the semester, the module, the subject and the title of a {@link Grade} in its string representation.
              * @type {"\/\/\\"}
              * @readonly
              */
@@ -526,19 +632,19 @@
          * Constructs a {@link Grade}.
          * Automatically adds the constructed {@link Grade} to its {@link Subject}'s {@link Subject.grades grades} property.
          * 
-         * @param {number|string}                       grade       Value of ***this*** {@link Grade}, a positive float number no greater than 20.
-         * @param {number|string}                       coef        Value of the coefficient of ***this*** {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
-         * @param {Subject}                             subject     The {@link Subject} ***this*** {@link Grade} will belong to.
-         * @param {string|undefined}                    title       Title of ***this*** {@link Grade}. Default value is " — ".
-         * @param {boolean|undefined}                   isSim       `true` if ***this*** {@link Grade} is a simulated grade, `false` otherwise. `false` by default.
-         * @param {number|string|undefined}             classAvg    Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 20. Default value is " — ".
-         * @param {string|undefined}                    prof        Name of the teacher.s who published ***this*** {@link Grade}. Default value is " — ".
-         * @param {string|undefined}                    date        Date of publication of ***this*** {@link Grade} entered by the administration. Default value is " — ". ***Warning**, may differ from the actual date at which the grade was uploaded on the intranet*.
-         * @param {number|undefined}                    id          An id number for a simulated grade, built from the time stamp of its creation. The id is guaranted to be unique.
-         * @param {boolean}                             [enabled=false]
+         * @param {number|string}   grade           Value of ***this*** {@link Grade}, a positive float number no greater than 100, as a %.
+         * @param {number|string}   coef            Value of the coefficient of ***this*** {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+         * @param {Subject}         subject         The {@link Subject} ***this*** {@link Grade} will belong to.
+         * @param {string}          [title=" — "]   Title of ***this*** {@link Grade}. Default value is " — ".
+         * @param {boolean}         [isSim=false]   `true` if ***this*** {@link Grade} is simulated, `false` otherwise. `false` by default.
+         * @param {number|string}   [classAvg]      Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 100, as a %. Default value is " — ".
+         * @param {string}          [prof=" — "]    Name of the teacher.s who published ***this*** {@link Grade}. Default value is " — ".
+         * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration. Default value is " — ". ***Warning**, may differ from the actual date at which the grade was uploaded on the intranet*.
+         * @param {number}          [id]            An id number for a simulated {@link Grade}, built from the time stamp of its creation. The id is guaranted to be unique. Leave `undefined` to generate one.
+         * @param {boolean}         [enabled=false] Defines whether ***this*** {@link Grade} is enabled. An enabled {@link Grade} is taken into account in the calculation of the average.
          */
         constructor(grade, coef, subject, title=" — ", isSim=false, classAvg=undefined, prof=" — ", date=" — ", id=undefined, enabled=true) {
-            this.#grade = typeof grade === "number" ? (grade <= 20 ? (grade >= 0 ? Number(grade) : 0) : 20) : parseFloat(grade);
+            this.#grade = typeof grade === "number" ? (grade <= 100 ? (grade >= 0 ? Number(grade) : 0) : 100) : parseFloat(grade);
             this.#coef  = typeof coef === "number" ? (coef <= 100 ? (coef  >= 0 ? Number(coef)  : 0) : 100) : parseFloat(coef);
 
 
@@ -596,13 +702,13 @@
 
 
             /** 
-             * Value of ***this*** {@link Grade}, a positive float number no greater than 20.
+             * Value of ***this*** {@link Grade}, a positive float number no greater than 100, as a %.
              */
             get grade()     { return this.#grade }
-            set grade(value) { this.#grade = value <= 20 ? (value >= 0 ? Number(value) : 0) : 20; }
+            set grade(value) { this.#grade = value <= 100 ? (value >= 0 ? Number(value) : 0) : 100; }
 
             /** 
-             * Value of the coefficient of ***this*** {@link Grade} in its {@link Subject}, a positive float number no greater than 100, in %.
+             * Value of the coefficient of ***this*** {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             get coef()      { return this.#coef }
@@ -640,20 +746,20 @@
             set title(value) { this.#title = value; }
 
             /** 
-             * `true` if ***this*** {@link Grade} is a simulated grade, `false` otherwise. 
+             * `true` if ***this*** {@link Grade} is simulated, `false` otherwise. 
              * @type {boolean} 
              * @readonly
              */
             get isSim()     { return !isNaN(this.#id) }
 
             /** 
-             * A 17-digits *wannabe unique* id number for a simulated grade, built from the time stamp of its creation.
+             * A 17-digits *wannabe unique* id number for a simulated {@link Grade}, built from the time stamp of its creation.
              * @readonly
              */
             get id()        { return this.#id }
 
             /** 
-             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 20.
+             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             get classAvg()  { return this.#classAvg }
@@ -708,19 +814,19 @@
             // MARK: toString()
             /**
              * Gives the full string representation of ***this*** {@link Grade}.
-             * The returned string representation is can be used as a unique identifier of a grade,
-             * but also conveys all the data to know about ***this*** {@link Grade} (enabled or not, read or not, id if simulated, classAverage, grade, coef).
+             * The returned string representation is can be used as a unique identifier for ***this*** {@link Grade}, but has more information than strictly necessary to ensure unicity,
+             * since it also conveys all the data to know about ***this*** {@link Grade} (enabled or not, read or not, id if simulated, classAverage, grade, coef).
              * Looks like:
              * ```
-             * `${semesterNumber}${Grade.gradePathSeparator}${moduleName}${Grade.gradePathSeparator}${subjectName}${Grade.gradePathSeparator}${title} : ${grade}/20 vs ${classAvg}/20, ${coef}% ${""|`(${id})`} [${"ON"|"OFF"}${""|", UNREAD"}]`
+             * `${semesterNumber}${Grade.gradePathSeparator}${moduleName}${Grade.gradePathSeparator}${subjectName}${Grade.gradePathSeparator}${title} : ${grade}/100 vs ${classAvg}/100, ${coef}% ${""|`(${id})`} [${"ON"|"OFF"}${""|", UNREAD"}]`
              * ```
              * @returns The string representation of ***this*** {@link Grade}.
              */
             toString() {
                 return "" +
                     this.getUniqueIdentifier() + " : " +
-                    this.#grade + "/20 vs " +
-                    this.#classAvg + "/20, " +
+                    this.#grade + "/100 vs " +
+                    this.#classAvg + "/100, " +
                     this.#coef + "% " +
                     ( this.#isSim ? "("+this.#id+") " : "" ) +
                     ( this.#isSim ? "("+this.#prof+") " : "")+
@@ -736,10 +842,10 @@
              * Gives a short string representation of ***this*** {@link Grade}, 
              * shorter than {@link Grade#toString()}.
              * The returned string representation is the smallest string representation 
-             * that can be used as a unique identifier of a grade.
+             * that can be used as a unique identifier of this {@link Grade}.
              * Looks like:
              * ```
-             * `${semesterNumber}\\${moduleName}\\${subjectName}\\${title}`
+             * `${semesterNumber}${Grade.gradePathSeparator}${moduleName}${Grade.gradePathSeparator}${subjectName}${Grade.gradePathSeparator}${title}`
              * ```
              * @returns A short string representation of ***this*** {@link Grade}. Guaranted to be unique for the ***this*** {@link Grade}.
              */
@@ -804,13 +910,23 @@
             /**
              * Calculates the weighted average between all the given {@link Grade}s' value, rounded to the nearest hundredth of the average.
              *
-             * @param {Grade[]} grades Array of {@link Grade}s to calculate the weighted average from.
+             * @param {Grade[]} grades          Array of {@link Grade}s to calculate the weighted average from.
+             * @param {boolean} [enabledAware]  Controls what grades are taken into account in the calculation: `undefined` (default) = enabled {@link Grade}s only, `true` = disabled {@link Grade}s only, `false` = every {@link Grade}.
              */
-            static average(...grades) {
+            static average(grades, enabledAware=undefined) {
                 let avg = 0, totalCoef = 0;
 
                 for (const grade of grades) {
-                    if (grade.enabled && !isNaN(grade.grade)) {
+                    if (
+                        (
+                            (enabledAware === undefined && grade.#enabled)
+                            ||
+                            (enabledAware === true && !grade.#enabled)
+                            ||
+                            (enabledAware === false)
+                        )
+                        && !isNaN(grade.#grade)
+                    ) {
                         avg += grade.#grade * grade.#coef;
                         totalCoef += grade.#coef;
                     }
@@ -825,13 +941,23 @@
              * Calculates the weighted average between all the given {@link Grade}s' classAvg value,
              * rounded to the nearest hundredth of the average.
              *
-             * @param {Grade[]} grades Array of {@link Grade}s to calculate the weighted class average from.
+             * @param {Grade[]} grades          Array of {@link Grade}s to calculate the weighted class average from.
+             * @param {boolean} [enabledAware]  Controls what grades are taken into account in the calculation: `undefined` (default) = enabled {@link Grade}s only, `true` = disabled {@link Grade}s only, `false` = every {@link Grade}.
              */
-            static classAverage(...grades) {
+            static classAverage(grades, enabledAware=undefined) {
                 let avg = 0, totalCoef = 0;
 
                 for (const grade of grades) {
-                    if (grade.#enabled && !isNaN(grade.#classAvg)) {
+                    if (
+                        (
+                            (enabledAware === undefined && grade.#enabled)
+                            ||
+                            (enabledAware === true && !grade.#enabled)
+                            ||
+                            (enabledAware === false)
+                        )
+                        && !isNaN(grade.#classAvg)
+                    ) {
                         avg += grade.#classAvg * grade.#coef;
                         totalCoef += grade.#coef;
                     }
@@ -869,7 +995,7 @@
     /**
      * Class representing a subject.
      * 
-     * It has informations on the name of the subject, its grades, its module, its semester, its coefficient, ..., along with various statistics.
+     * It has informations on the name of the subject, its grades, module, semester, coefficient, ..., along with various statistics.
      */
     class Subject {
 
@@ -895,13 +1021,13 @@
             #coef;
 
             /** 
-             * Average of the user for ***this*** {@link Subject}, a positive float number no greater than 20. 
+             * Average of the user for ***this*** {@link Subject}, a positive float number no greater than 100, as a %. 
              * @type {number} 
              */
             #average = NaN;
 
             /** 
-             * Value of the class' average for ***this*** {@link Subject}, a positive float number no greater than 20. 
+             * Value of the class' average for ***this*** {@link Subject}, a positive float number no greater than 100, as a %. 
              * @type {number} 
              */
             #classAvg = NaN;
@@ -1035,7 +1161,7 @@
             }
             else {
                 this.#semester  = moduleOrSemester;
-                this.#module    = moduleOrSemester.undefinedModule;
+                this.#module    = moduleOrSemester.unclassifiedModule;
             }
             this.#module.addSubjects(this);
 
@@ -1061,12 +1187,12 @@
             set coef(value) { this.#coef = value <= 100 ? (value >= 0 ? value : 0) : 100; }
 
             /**
-             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 20. @readonly
+             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 100, as a %. @readonly
              */
             get average()   { return this.#average }
 
             /**
-             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 20. @readonly
+             * Value of the class' average of ***this*** {@link Grade}, a positive float number no greater than 100, as a %. @readonly
              */
             get classAvg()  { return this.#classAvg }
 
@@ -1338,8 +1464,8 @@
                 this.#totalCoefEnabledGrades     = Math.round(totalCoefEnabledGrades);
                 this.#totalCoefEnabledRealGrades = Math.round(totalCoefEnabledRealGrades);
 
-                this.#average   = Grade.average(...this.#grades);
-                this.#classAvg  = Grade.classAverage(...this.#grades);
+                this.#average   = Grade.average(this.#grades);
+                this.#classAvg  = Grade.classAverage(this.#grades);
 
                 return this;
             }
@@ -1372,7 +1498,7 @@
     /**
      * Class representing a module.
      * 
-     * It has information on the name of the module, its subjects, its semester, ... along with various statistics.
+     * It has information on the name of the module, its subjects, semester, ... along with various statistics.
      */
     class Module {
 
@@ -1398,13 +1524,13 @@
             #semester;
 
             /** 
-             * Average of the user for ***this*** {@link Module}, a positive float number no greater than 20.
+             * Average of the user for ***this*** {@link Module}, a positive float number no greater than 100, as a %.
              * @type {number} 
              */
             #average = NaN;
 
             /** 
-             * Value of the class' average for ***this*** {@link Module}, a positive float number no greater than 20.
+             * Value of the class' average for ***this*** {@link Module}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             #classAvg = NaN;
@@ -1532,13 +1658,13 @@
             #subjectsReallyAbove100 = [];
 
             /** 
-             * All the {@link Subject}s in ***this*** {@link Module} that don't have any grade. 
+             * All the {@link Subject}s in ***this*** {@link Module} that don't have any {@link Grade}. 
              * @type {Subject[]}
              */
             #subjectsNoGrade = [];
 
             /** 
-             * All the {@link Subject}s in ***this*** {@link Module} that don't have any enabled grade. 
+             * All the {@link Subject}s in ***this*** {@link Module} that don't have any enabled {@link Grade}. 
              * @type {Subject[]}
              */
             #subjectsNoEnabledGrade = [];
@@ -1597,13 +1723,13 @@
 
 
             /**
-             * Value of the class' average of ***this*** {@link Module}, a positive float number no greater than 20. 
+             * Value of the class' average of ***this*** {@link Module}, a positive float number no greater than 100, as a %. 
              * @readonly
              */
             get average()   { return this.#average }
 
             /**
-             * Value of the class' average of ***this*** {@link Module}, a positive float number no greater than 20. 
+             * Value of the class' average of ***this*** {@link Module}, a positive float number no greater than 100, as a %. 
              * @readonly
              */
             get classAvg()  { return this.#classAvg }
@@ -1743,13 +1869,13 @@
             get subjectsReallyAbove100() { return this.#subjectsReallyAbove100; }
 
             /**
-             * All the {@link Subject}s in ***this*** {@link Module} that don't have any grade. 
+             * All the {@link Subject}s in ***this*** {@link Module} that don't have any {@link Grade}. 
              * @readonly
              */
             get subjectsNoGrade() { return this.#subjectsNoGrade; }
 
             /**
-             * All the {@link Subject}s in ***this*** {@link Module} that don't have any enabled grade. 
+             * All the {@link Subject}s in ***this*** {@link Module} that don't have any enabled {@link Grade}. 
              * @readonly
              */
             get subjectsNoEnabledGrade() { return this.#subjectsNoEnabledGrade; }
@@ -2000,6 +2126,7 @@
              * `true` if the stats of the {@link Subject}s of ***this*** {@link Semester} has to be computed **before** computing ***this*** {@link Semester}'s stats, `false` otherwise. 
              * If you give a string or a Subject, only the specified Subject will be updated as well. 
              * You may give an array of strings and/or Subjects to update the stats of multiple Subjects as well.
+             * *`true` by default.*
              */
             computeStats(computeSubjects=true) {
                 //#region
@@ -2155,13 +2282,13 @@
             #number;
 
             /**
-             * Average of the user for ***this*** {@link Semester}, a positive float number no greater than 20.
+             * Average of the user for ***this*** {@link Semester}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             #average = NaN;
 
             /**
-             * Average of the class for ***this*** {@link Semester}, a positive float number no greater than 20.
+             * Average of the class for ***this*** {@link Semester}, a positive float number no greater than 100, as a %.
              * @type {number}
              */
             #classAvg = NaN;
@@ -2296,7 +2423,7 @@
         // MARK:                 — constructor —
         /**
          * Constructs an object of class {@link Semester} from its given number.
-         * Automatically creates its associated {@link SemesterCard}, along with its undefined {@link Module}.
+         * Automatically creates its associated {@link SemesterCard}, along with its unclassified {@link Module}.
          *
          * @param {number|string} number
          */
@@ -2313,106 +2440,66 @@
         //#region 
 
 
-            /**
-             * Number of ***this*** {@link Semester}. @type {number}
-             */
+            /** Number of ***this*** {@link Semester}. */
             get number()      { return this.#number }
             set number(value) { this.#number = Number(value); }
 
 
-            /**
-             * Average of the user for ***this*** {@link Semester}, a positive float number no greater than 20 @type {number} @readonly
-             */
+            /** Average of the user for ***this*** {@link Semester}, a positive float number no greater than 100, as a %. @readonly */
             get average()   { return this.#average }
 
-            /**
-             * Average of the class for ***this*** {@link Semester}, a positive float number no greater than 20 @type {number} @readonly
-             */
+            /** Average of the class for ***this*** {@link Semester}, a positive float number no greater than 100, as a %. @readonly */
             get classAvg()  { return this.#classAvg }
 
 
 
-            /**
-             * Object of the {@link Module}s in ***this*** {@link Semester}, with the {@link Module}'s name as key and the {@link Module} as value. @type {Object.<string, Module>} @readonly
-             */
+            /** Object of the {@link Module}s in ***this*** {@link Semester}, with the {@link Module}'s name as key and the {@link Module} as value. @readonly */
             get modules()  { return this.#modules }
 
-            /**
-             * The undefined {@link Module} of ***this*** {@link Semester}. @type {Module} @readonly
-             */
-            get undefinedModule()  { return this.#unclassifiedModule }
+            /** The unclassified {@link Module} of ***this*** {@link Semester}. @readonly */
+            get unclassifiedModule()  { return this.#unclassifiedModule }
 
 
-            /**
-             * Array of the {@link Grade}s in ***this*** {@link Semester}. @type {Grade[]} @readonly
-             */
+            /** Array of the {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get grades()    { return this.#grades }
 
-            /** 
-             * Array of the {@link Subject}s in ***this*** {@link Semester}. 
-             * @type {Object.<string, Subject>} 
-             * @readonly 
-             */
+            /** Array of the {@link Subject}s in ***this*** {@link Semester}. @readonly */
             get subjects()    { return this.#subjects }
 
-            /**
-             * Array of the simulated {@link Grade}s in ***this*** {@link Semester}. @type {Grade[]} @readonly 
-             */
+            /** Array of the simulated {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get simGrades() { return this.#simGrades }
 
-            /**
-             * Array of the disabled real {@link Grade}s in ***this*** {@link Semester}. @type {Grade[]} @readonly
-             */
+            /** Array of the disabled real {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get disabledRealGrades() { return this.#disabledRealGrades }
 
-            /**
-             * Array of the disabled simulated {@link Grade}s in ***this*** {@link Semester}. @type {Grade[]} @readonly
-             */
+            /** Array of the disabled simulated {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get disabledSimGrades() { return this.#disabledSimGrades }
 
-            /**
-             * Total of the coefficients of all the {@link Subject}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the {@link Subject}s in ***this*** {@link Semester}. @readonly */
             get totalCoefSubjects() { return this.#totalCoefSubjects }
 
-            /**
-             * Total of the coefficients of all the {@link Subject}s that don't have any {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the {@link Subject}s that don't have any {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefSubjectsNoGrade() { return this.#totalCoefSubjectsNoGrade }
 
-            /**
-             * Total of the coefficients of all the {@link Subject}s that don't have any enabled {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the {@link Subject}s that don't have any enabled {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefSubjectsNoEnabledGrade() { return this.#totalCoefSubjectsNoEnabledGrade }
 
-            /**
-             * Total of the coefficients of all the {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefGrades() { return this.#totalCoefGrades }
 
-            /**
-             * Total of the coefficients of all the real {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the real {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefRealGrades() { return this.#totalCoefRealGrades }
 
-            /**
-             * Total of the coefficients of all the simulated {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the simulated {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefSimGrades() { return this.#totalCoefGrades - this.#totalCoefRealGrades }
 
-            /**
-             * Total of the coefficients of all the enabled {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the enabled {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefEnabledGrades() { return this.#totalCoefEnabledGrades }
 
-            /**
-             * Total of the coefficients of all the enabled real {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the enabled real {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefEnabledRealGrades() { return this.#totalCoefEnabledRealGrades }
 
-            /**
-             * Total of the coefficients of all the enabled simulated {@link Grade}s in ***this*** {@link Semester}. @type {number} @readonly
-             */
+            /** Total of the coefficients of all the enabled simulated {@link Grade}s in ***this*** {@link Semester}. @readonly */
             get totalCoefEnabledSimGrades() { return this.#totalCoefEnabledGrades - this.#totalCoefEnabledRealGrades }
 
 
@@ -2949,7 +3036,7 @@
 
             /** 
              * Action that is performed whenever ***this*** {@link Setting} changes value.
-             * @type {Function|(() => any)}
+             * @type {(arg0: T) => any}
              */
             action = function() {};
 
@@ -2980,7 +3067,7 @@
          * @param {LanguageSensitiveObject<string>|string} [name="???"] Name of ***this*** {@link Setting} (i.e. its title), that will be shown to the user when opening the settings modal/window.
          * @param {LanguageSensitiveObject<string>|string} [desc]       Description of ***this*** {@link Setting}, that will be shown to the user when opening the settings modal/window.
          * @param {LanguageSensitiveObject<string>|string} [info]       Additional information on ***this*** {@link Setting}, that will be shown to the user when opening the settings modal/window.
-         * @param {Function|(() => any)} [action] Action that is performed whenever ***this*** {@link Setting} changes value. Pass a function and not an arrow function if you have any need `this` to be ***this*** {@link Setting}.
+         * @param {(arg0: T) => any} [action] Action that is performed whenever ***this*** {@link Setting} changes value. Pass a function and not an arrow function if you have any need `this` to be ***this*** {@link Setting}.
          * @param {({setting: Setting<*>, condition: { type: "equal"|"higher"|"lower"|"match", value: boolean|number|string }})[]} [parents=[]]   
          * @param {({setting: Setting<*>, condition: { type: "equal"|"higher"|"lower"|"match", value: boolean|number|string }})[]} [children=[]]  
          */
@@ -3002,13 +3089,17 @@
         //#region 
 
 
-            /** Value of ***this*** {@link Setting}. */
+            /** 
+             * Value of ***this*** {@link Setting}. 
+             * The setter has an automatic cache save activated only after the {@link ECAMDashboard} is {@link ECAMDashboard.dashboardInitialized done initializing}. 
+             */
             get value() {
                 return this.#value
             }
             set value(value) {
                 this.#value = value;
-                this.action();
+                this.action(value);
+                if (ECAMDashboard.dashboardInitialized) ECAMDashboard.instance.cacheSettings();
             }
 
             /** Default value of ***this*** {@link Setting}. @readonly */
@@ -3172,6 +3263,7 @@
                     en: "Not recommended for low-end devices",
                     fr: "Non recommendé pour les appareils à basses performances",
                 }), 
+                () => {}
             );
 
             scrollHelpersEnabled = new Setting(true, 
@@ -3184,9 +3276,48 @@
                     fr: "Activer l'aide au défilement pour suivre les éléments importants à l'écran lors de changements verticaux. Désactive-la si tu n'aimes pas avoir ces défilements forcés",
                 }), 
                 new LanguageSensitiveObject({
-                    en: "Some actions (edit mode change, detailed/compact view mode change...) change the vertical position of some elements (i.e. module/subject cards), so this setting allows to scroll to keep the most important elements on screen",
-                    fr: "Certaines actions (changement de mode d'édition, changement vue détaillée/compacte...) font changer la position verticale de certains éléments (cartes de module/matière, entre autres), donc un défilement maintient certains éléments à l'écran",
+                    en: "Some actions (edit mode change, detailed/compact view mode change...) change the vertical position of some elements (i.e. module/subject cards), "
+                        +"so this setting allows to scroll to keep the most important elements on screen"
+                    ,
+                    fr: "Certaines actions (changement de mode d'édition, changement vue détaillée/compacte...) font changer la position verticale de certains éléments "
+                        +"(cartes de module/matière, entre autres), donc un défilement maintient certains éléments à l'écran"
+                    ,
                 }), 
+            );
+
+
+            gradeDenominator = new Setting(100,
+                new LanguageSensitiveObject({
+                    en: "Grade denominator",
+                    fr: "Dénominateur des notes",
+                }),
+                new LanguageSensitiveObject({
+                    en: "Controls the denominator of the grades displayed (i.e. over how much you want to display your grades: \".../20\", \".../10\", \".../9\"...).",
+                    fr: "Controlle le dénominateur des notes affichées (entre autres sur combien tu veux afficher tes notes: \".../20\", \".../10\", \".../9\"...).",
+                }),
+                new LanguageSensitiveObject({
+                    en: "If you set it to 100, a percentage will be displayed instead of \".../100\".",
+                    fr: "Si tu mets 100, un pourcentage sera affiché au lieu de \".../100\".",
+                }),
+                (value) => { Grade.denominator = value; if (ECAMDashboard.dashboardInitialized) ECAMDashboard.render(); }
+            );
+
+
+            reverseOrderGradeValue = new Setting(false,
+                new LanguageSensitiveObject({
+                    en: "Reverse order grade value",
+                    fr: "Ordre de la valeur des notes inversé",
+                }),
+                new LanguageSensitiveObject({
+                    en: "Controls in what order the count of the grade is made: leave turned off to keep the count upward (0 < 1 < 2 < 3...), "
+                        +"and turn on to make the cound downward, starting from 1 (1 > 2 > 3 > 4...)."
+                    ,
+                    fr: "Controlle l'ordre dans lequel les notes sont comptés : laisse désactivé pour guarder le compte croissant (0 < 1 < 2 < 3...), "
+                        +"et active pour rendre le compte décroissant, en commançant par 1 (1 > 2 > 3 > 4...)."
+                    ,
+                }),
+                undefined,
+                () => { Grade.reverseOrderValue == !Grade.reverseOrderValue; ECAMDashboard.render(); }
             );
 
         //#endregion 
@@ -3195,14 +3326,14 @@
         // MARK:                 — constructor —
         /**
          * 
-         * @param {{ [settingName:string]: * }} parsedSettings 
+         * @param {{ [settingName:string]: boolean|string|number }} parsedSettings 
          */
         constructor(parsedSettings) {
-            if (typeof parsedSettings?.displayClassAvg === this.displayClassAvg.valueType)                          this.displayClassAvg.value = parsedSettings.displayClassAvg;
-            if (typeof parsedSettings?.totalCoefValuesEnabled === this.totalCoefValuesEnabled.valueType)            this.totalCoefValuesEnabled.value = parsedSettings.totalCoefValuesEnabled;
-            if (typeof parsedSettings?.totalCoefDebugTextsEnabled === this.totalCoefDebugTextsEnabled.valueType)    this.totalCoefDebugTextsEnabled.value = parsedSettings.totalCoefDebugTextsEnabled;
-            if (typeof parsedSettings?.blurEnabled === this.blurEnabled.valueType)                                  this.blurEnabled.value = parsedSettings.blurEnabled;
-            if (typeof parsedSettings?.scrollHelpersEnabled === this.scrollHelpersEnabled.valueType)                this.scrollHelpersEnabled.value = parsedSettings.scrollHelpersEnabled;
+            for (const settingName in this) {
+                if (typeof parsedSettings?.[settingName] === /** @type {Setting<boolean|string|number>} */ (this[settingName]).valueType) {
+                    /** @type {Setting<boolean|string|number>} */ (this[settingName]).value = parsedSettings[settingName];
+                }
+            }
         }
 
 
@@ -3555,10 +3686,6 @@
         //#region 
 
 
-            /** @type {ECAMDashboard} @readonly */
-            ecamDash;
-
-
             /** @type {KeyboardShortcut} @readonly */
             debug;
 
@@ -3584,13 +3711,9 @@
 
         // MARK:                 — constructor —
         /**
-         * @param {ECAMDashboard} ecamDash 
          * @param {{[shortcutName: string]: { key: string, modifiers: { [K in KeyModifier]: boolean } }}} parsedShortcuts 
          */
-        constructor(ecamDash, parsedShortcuts={}) {
-
-            this.ecamDash = ecamDash;
-
+        constructor(parsedShortcuts={}) {
             this.debug = new KeyboardShortcut(
                 "R", {ctrl: true}, 
                 new LanguageSensitiveObject({
@@ -3629,7 +3752,7 @@
                     fr: "Bascule la langue d'affichage entre français et anglais."
                 }), 
                 undefined, 
-                () => { if (ECAMDashboard.lang === "en") ECAMDashboard.lang = "fr"; else ECAMDashboard.lang = "en"; this.ecamDash.render(); return ECAMDashboard.lang }
+                () => { if (ECAMDashboard.lang === "en") ECAMDashboard.lang = "fr"; else ECAMDashboard.lang = "en"; ECAMDashboard.render(true); return ECAMDashboard.lang }
             );
 
 
@@ -3644,7 +3767,7 @@
                     fr: "Bascule l'affichage entre le mode d'édition et le mode de visualisation."
                 }), 
                 undefined, 
-                () => { return this.ecamDash.editMode = !this.ecamDash.editMode }
+                () => { return ECAMDashboard.instance.editMode = !ECAMDashboard.instance.editMode }
             );
 
 
@@ -3659,7 +3782,7 @@
                     fr: "Bascule l'affichage entre la vue compact et la vue détaillée."
                 }), 
                 undefined, 
-                () => { return this.ecamDash.compactView = !this.ecamDash.compactView }
+                () => { return ECAMDashboard.instance.compactView = !ECAMDashboard.instance.compactView }
             );
 
 
@@ -4137,6 +4260,9 @@
 
 
 // MARK: ======= ECAMDashboard ======
+/**
+ * Singleton
+ */
 class ECAMDashboard {
 
 
@@ -4234,6 +4360,22 @@ class ECAMDashboard {
          * @type {boolean}
          */
         offline = false;
+
+
+
+
+        /**
+         * @type {ECAMDashboard}
+         */
+        static instance;
+
+
+
+        /**
+         * Keeps track of the timing at which the dashboard is done initializing, 
+         * to control the behavior of some actions based on whether the dashboard is loading with the page or if an action of the user triggers another action.
+         */
+        static dashboardInitialized = false;
 
 
 
@@ -4385,6 +4527,7 @@ class ECAMDashboard {
 
     // MARK:                 — constructor —
     /**
+     * Builds the dashboard.
      * 
      * @param {boolean} offline 
      */
@@ -4411,6 +4554,7 @@ class ECAMDashboard {
 
         this.render()
 
+        ECAMDashboard.dashboardInitialized = true;
     }
 
 
@@ -4433,83 +4577,30 @@ class ECAMDashboard {
 
 
 
-
-        //#region — Miscellaneous
-
+        //#region — Singleton
 
 
 
 
-            // MARK: gradeFromString()
+            // MARK: initInstance()
+            /**
+             * Builds the instance of the {@link ECAMDashboard} singleton.
+             * 
+             * @param {boolean} offline 
+             */
+            static initInstance(offline) {
+                return ECAMDashboard.instance = new ECAMDashboard(offline);
+            }
+
+
+
+            // MARK: render()
             /**
              * 
-             * @param {string} string 
+             * @param {boolean} [fadeIn] 
              */
-            gradeFromString(string) {
-                const delimit = Grade.gradePathSeparator;
-                const semRegExp             = new RegExp(`(?<semester>[^(${ delimit})]+)${delimit}`);
-                const modRegExp             = new RegExp(`(?<module>[^(${   delimit})]+)${delimit}`);
-                const subjRegExp            = new RegExp(`(?<subject>[^(${  delimit})]+)${delimit}`);
-                const titleRegExp           = /(?<title>.+) :/;
-                const gradeRegExp           = /(?<grade>\d{1,2}(?:\.\d{1,2})?)\/20 vs /;
-                const classAvgRegExp        = /(?<classAvg>(?:\d{1,2}(?:\.\d{1,2})?)| — )\/20, /;
-                const coefRegExp            = /(?<coef>\d{1,2}(?:\.\d{1,2})?)% /;
-                const idRegExp              = /(\((?<id>\d+)\) )?/;
-                const profRegExp            = /(\((?<prof>[^\)]+)\) )?/;
-                const dateRegExp            = /\((?<date>[^\)]+)\) /;
-                const enabledRegExp         = /\[(?<enabled>ON|OFF)/;
-                const markedAsReadRegExp    = /(?<markedAsRead>, UNREAD)?\]/;
-
-                const regExp = new RegExp(
-                    semRegExp.source
-                    +modRegExp.source
-                    +subjRegExp.source
-                    +titleRegExp.source
-                    +gradeRegExp.source
-                    +classAvgRegExp.source
-                    +coefRegExp.source
-                    +idRegExp.source
-                    +profRegExp.source
-                    +dateRegExp.source
-                    +enabledRegExp.source
-                    +markedAsReadRegExp.source
-                );
-
-
-                const match = string.match(regExp);
-
-                if (match) {
-                    const semester      = this.ensureSemester(typeof match?.groups?.semester === "string" ? parseInt(match?.groups?.semester) : NaN);
-                    const module        = this.ensureModule(match?.groups?.module || "", semester);
-                    const subject       = this.ensureSubject(match?.groups?.subject || "", module, semester);
-                    const title         = match?.groups?.title;
-                    const grade         = parseFloat(match?.groups?.grade || "NaN");
-                    const classAvg      = parseFloat(match?.groups?.classAvg || "NaN");
-                    const coef          = parseFloat(match?.groups?.coef || "NaN");
-                    const id            = parseFloat(match?.groups?.id || "NaN");
-                    const isSim         = !isNaN(id);
-                    const prof          = match?.groups?.prof;
-                    const date          = match?.groups?.date;
-                    const enabled       = (match?.groups?.enabled === "ON" || match?.groups?.enabled === "OFF") ? (match?.groups?.enabled === "ON") : true;
-                    const markedAsRead  = match?.groups?.markedAsRead === ", UNREAD";
-
-                    const parsedGrade = new Grade(
-                        grade,
-                        coef,
-                        subject,
-                        title,
-                        isSim,
-                        classAvg,
-                        prof,
-                        date,
-                        id
-                    );
-
-                    parsedGrade.enabled       = enabled;
-                    parsedGrade.read  = markedAsRead;
-
-                    return parsedGrade;
-                }
+            static render(fadeIn) {
+                return ECAMDashboard.instance.render(fadeIn);
             }
 
         //#endregion 
@@ -4527,17 +4618,17 @@ class ECAMDashboard {
 
             // MARK: computeAllStats()
             /**
-             * Compute the stats of every {@link Semester}, {@link Module} and {@link Subject}.
+             * Computes the stats of every {@link Semester}, {@link Module} and {@link Subject}.
              *
              * @returns ***this*** {@link ECAMDashboard}.
              */
             computeAllStats() {
                 this.semesters.forEach(sem => { if (sem) sem.computeStats(true, true) })
 
-                // this.average = Semester.average(...this.semesters)
-                // this.classAvg = Semester.classAverage(...this.semesters)
-                this.average = Grade.average(...this.grades);
-                this.classAvg = Grade.classAverage(...this.grades);
+                // this.average = Semester.average(this.semesters)
+                // this.classAvg = Semester.classAverage(this.semesters)
+                this.average = Grade.average(this.grades);
+                this.classAvg = Grade.classAverage(this.grades);
 
                 return this;
             }
@@ -4605,6 +4696,85 @@ class ECAMDashboard {
 
 
 
+                // MARK: gradeFromString()
+                /**
+                 * Creates a {@link Grade} from a string. Use to parse the grades' table's rows.
+                 * 
+                 * @param {string} string String to parse as a {@link Grade}.
+                 * @returns {Grade | undefined} The {@link Grade} that could be identified from the given string. `undefined` if the string couldn't be parsed to a {@link Grade}.
+                 */
+                gradeFromString(string) {
+                    const delimit = Grade.gradePathSeparator;
+                    const semRegExp             = new RegExp(`(?<semester>[^(${ delimit})]+)${delimit}`);
+                    const modRegExp             = new RegExp(`(?<module>[^(${   delimit})]+)${delimit}`);
+                    const subjRegExp            = new RegExp(`(?<subject>[^(${  delimit})]+)${delimit}`);
+                    const titleRegExp           = /(?<title>.+) :/;
+                    const gradeRegExp           = /(?<grade>\d{1,2}(?:\.\d{1,2})?)\/20 vs /;
+                    const classAvgRegExp        = /(?<classAvg>(?:\d{1,2}(?:\.\d{1,2})?)| — )\/20, /;
+                    const coefRegExp            = /(?<coef>\d{1,2}(?:\.\d{1,2})?)% /;
+                    const idRegExp              = /(\((?<id>\d+)\) )?/;
+                    const profRegExp            = /(\((?<prof>[^\)]+)\) )?/;
+                    const dateRegExp            = /\((?<date>[^\)]+)\) /;
+                    const enabledRegExp         = /\[(?<enabled>ON|OFF)/;
+                    const markedAsReadRegExp    = /(?<markedAsRead>, UNREAD)?\]/;
+
+                    const regExp = new RegExp(""
+                        +semRegExp.source
+                        +modRegExp.source
+                        +subjRegExp.source
+                        +titleRegExp.source
+                        +gradeRegExp.source
+                        +classAvgRegExp.source
+                        +coefRegExp.source
+                        +idRegExp.source
+                        +profRegExp.source
+                        +dateRegExp.source
+                        +enabledRegExp.source
+                        +markedAsReadRegExp.source
+                    );
+
+
+                    const match = string.match(regExp);
+
+                    if (match) {
+                        const semester      = this.ensureSemester(typeof match?.groups?.semester === "string" ? parseInt(match?.groups?.semester) : NaN);
+                        const module        = this.ensureModule(match?.groups?.module || "", semester);
+                        const subject       = this.ensureSubject(match?.groups?.subject || "", module, semester);
+                        const title         = match?.groups?.title;
+                        const grade         = parseFloat(match?.groups?.grade || "NaN");
+                        const classAvg      = parseFloat(match?.groups?.classAvg || "NaN");
+                        const coef          = parseFloat(match?.groups?.coef || "NaN");
+                        const id            = parseFloat(match?.groups?.id || "NaN");
+                        const isSim         = !isNaN(id);
+                        const prof          = match?.groups?.prof;
+                        const date          = match?.groups?.date;
+                        const enabled       = (match?.groups?.enabled === "ON" || match?.groups?.enabled === "OFF") ? (match?.groups?.enabled === "ON") : true;
+                        const markedAsRead  = match?.groups?.markedAsRead === ", UNREAD";
+
+                        const parsedGrade = new Grade(
+                            grade,
+                            coef,
+                            subject,
+                            title,
+                            isSim,
+                            classAvg,
+                            prof,
+                            date,
+                            id
+                        );
+
+                        parsedGrade.enabled       = enabled;
+                        parsedGrade.read  = markedAsRead;
+
+                        return parsedGrade;
+                    }
+                }
+
+
+
+
+
+
                 // MARK: parseGrades()
                 /**
                  * Reads the grades from the grades table, and create {@link Grade} instances.
@@ -4639,17 +4809,16 @@ class ECAMDashboard {
                                 ;
 
                                 this.addGrade(
-                                    grade, 
-                                    coef, 
+                                    grade*(100/Grade.parsedDenominator), 
                                     subject, 
                                     module, 
                                     semester, 
+                                    coef, 
                                     title, 
                                     false, 
-                                    classAvg, 
+                                    classAvg*(100/Grade.parsedDenominator), 
                                     prof, 
-                                    date, 
-                                    undefined
+                                    date
                                 )
                             }
                         }
@@ -4688,52 +4857,84 @@ class ECAMDashboard {
 
                 // MARK: addGrade()
                 /**
+                 * Adds a {@link Grade} to the backend of ***this*** {@link ECAMDashboard}
                  * 
-                 * @param {number}              grade 
-                 * @param {number}              coef 
-                 * @param {Subject|string}      subject 
-                 * @param {Module|string}       module 
-                 * @param {Semester|number}     semester 
-                 * @param {string|undefined}    [title=" — "] 
-                 * @param {boolean|undefined}   [isSim=false] 
-                 * @param {number|undefined}    [classAvg=undefined] 
-                 * @param {string|undefined}    [prof=" — "] 
-                 * @param {string|undefined}    [date=" — "] 
-                 * @param {number|undefined}    [id=undefined] 
-                 * @param {boolean}             [enabled=true] 
+                 * @param {number}          grade           The value of the {@link Grade}, a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If `undefined` is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}. " — " by default.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. `false` by default.
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %. `NaN` by default.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade}. " — " by default.
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration. " — " by default.
+                 * @param {boolean}         [enabled=true]  `true` if the {@link Grade} is enabled (so it counts in the calculation of the averages), `false` otherwise. 
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation.
+                 * 
+                 * @returns {Grade} The created/moved {@link Grade}.
+                 * @throws {Error} If the {@link Grade} trying to be created exists under the exact same informations as another one of the same subject, or if an improper combination of parameter was given.
                  */
-                addGrade(grade, coef, subject, module, semester, title=" — ", isSim=false, classAvg=undefined, prof=" — ", date=" — ", id=undefined, enabled=true) {
-                    const sem  = this.ensureSemester(semester);
-                    const mod  = this.ensureModule(module, semester);
-                    const subj = this.ensureSubject(subject, module, semester);
+                addGrade(grade, subject, module=undefined, semester=undefined, coef=100, title=" — ", isSim=false, classAvg=undefined, prof=" — ", date=" — ", id=undefined, enabled=true) {
+                    let sem  = semester;
+                    let mod  = module;
+                    let subj = subject;
+                    
+                    if (subject instanceof Subject) {
+                        subj = subject;
+                        mod = subj.module;
+                        sem = subj.semester;
+                    }
+                    else {
+                        if (module instanceof Module) {
+                            mod = module;
+                            sem = mod.semester;
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                        else if (typeof module === "string") {
+                            if (semester instanceof Semester) {
+                                sem = semester;
+                            }
+                            else if (typeof semester === "number") {
+                                sem = this.ensureSemester(semester);
+                            }
+                            else {
+                                throw new Error("\""+Grade.name+"\" could not be created, because the given `semester` parameter is left undefined, "
+                                    +"while the given `subject` is a string and the given `module` is a number, "
+                                    +"which isn't sufficient information to properly determine what "
+                                    +"\"semester"+Grade.gradePathSeparator+"unclassified module"+Grade.gradePathSeparator+"subject\" path "
+                                    +"the grade to create belongs to. In this case, `semester` should be given a number or a Semester object."
+                                );
+                            }
+
+                            mod = this.ensureModule(module, sem);
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                        else {
+                            if (semester instanceof Semester) {
+                                sem = semester;
+                            }
+                            else if (typeof semester === "number") {
+                                sem = this.ensureSemester(semester);
+                            }
+                            else {
+                                throw new Error("\""+Grade.name+"\" could not be created, because the given `semester` parameter is left undefined, "
+                                    +"while the given `subject` is a string and the given `module` is undefined, "
+                                    +"which isn't sufficient information to properly determine what "
+                                    +"\"semester"+Grade.gradePathSeparator+"unclassified module"+Grade.gradePathSeparator+"subject\" path "
+                                    +"the grade to create belongs to. In this case, `semester` should be given a number or a Semester object."
+                                );
+                            }
+
+                            mod = sem.unclassifiedModule;
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                    }
 
 
-                    if (!this.hasGrade(
-                        grade,
-                        subj,
-                        mod,
-                        sem,
-                        coef,
-                        title,
-                        isSim,
-                        classAvg,
-                        prof,
-                        date,
-                        id
-                    )) {
-                        const newGrade = new Grade(
-                            grade,
-                            coef,
-                            subj,
-                            title,
-                            isSim,
-                            classAvg,
-                            prof,
-                            date,
-                            id,
-                            enabled
-                        );
-                        
+                    if (!this.hasGrade(grade, subj, mod, sem, coef, title, isSim, classAvg, prof, date, id)) {
+                        const newGrade = new Grade(grade, coef, subj, title, isSim, classAvg, prof, date, id, enabled);
+
                         this.grades.push(newGrade);
                         if (isSim)      this.sim.push(newGrade);
                         if (!enabled)   this.disabledGrades.push(newGrade);
@@ -4741,17 +4942,16 @@ class ECAMDashboard {
                         return newGrade;
                     }
 
-                    throw new Error(
-                        "The "+Grade.name+" could not be created, as another exists under the same informations:"
-                        +"\n- title: "+title
-                        +"\n- grade: "+grade
-                        +"\n- coef: "+coef
-                        +"\n- date: "+date
-                        +"\n- sem\\mod\\subj: "+subj.toString()
-                        +"\n- isSim: "+isSim
+                    throw new Error("\""+Grade.name+"\" could not be created, as another exists under the same informations:"
+                        +"\n- semester"+Grade.gradePathSeparator+"module"+Grade.gradePathSeparator+"subject: "+subj.toString()
+                        +"\n- title:    "+title
+                        +"\n- grade:    "+grade
+                        +"\n- coef:     "+coef
+                        +"\n- date:     "+date
+                        +"\n- isSim:    "+isSim
                         +"\n- classAvg: "+classAvg
-                        +"\n- prof: "+prof
-                        +"\n- id: "+id
+                        +"\n- prof:     "+prof
+                        +"\n- id:       "+id
                     )
 
                 }
@@ -4761,62 +4961,126 @@ class ECAMDashboard {
 
                 // MARK: getGrade()
                 /**
-                 *
-                 * @param {Grade|number|string}                 grade
-                 * @param {Subject|string}                      subj
-                 * @param {Module|string|undefined}             module
-                 * @param {Semester|number|string|undefined}    semester
-                 * @param {number|string|undefined}             coef
-                 * @param {string|undefined}                    title
-                 * @param {boolean|undefined}                   isSim
-                 * @param {number|string|undefined}             classAvg
-                 * @param {string|undefined}                    prof
-                 * @param {string|undefined}                    date
-                 * @param {number|string|undefined}             id
+                 * Gets the {@link Grade} known to ***this*** {@link ECAMDashboard} from the given informations.
                  * 
-                 * @returns {Grade}
-                 * @throws {Error} If the grade is not known to ***this*** {@link ECAMDashboard}.
+                 * @param {Grade|number}    grade           The value of the {@link Grade} (or the {@link Grade} itself), a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If undefined is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. 
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade} (default when no teacher was given: " — ")
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration (default when no date was given: " — ").
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation. 
+                 * @param {boolean}         [enabled=true]  `true` if the {@link Grade} is enabled (so it counts in the calculation of the averages), `false` otherwise. 
+                 * 
+                 * @returns {Grade} The found {@link Grade}.
+                 * @throws {Error} If no {@link Grade} is found in ***this*** {@link ECAMDashboard} under the given informations, or if an improper combination of parameter was given.
                  */
-                getGrade(grade, subj, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
-                    const subject = this.getSubject(subj instanceof Subject ? subj.name : subj);
+                getGrade(grade, subject, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined, enabled=undefined) {
+                    let sem  = semester;
+                    let mod  = module;
+                    let subj = subject;
+                    
+                    if (subject instanceof Subject) {
+                        subj = subject;
+                        mod = subj.module;
+                        sem = subj.semester;
+                    }
+                    else {
+                        if (module instanceof Module) {
+                            mod = module;
+                            sem = mod.semester;
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                        else if (typeof module === "string") {
+                            if (semester instanceof Semester) {
+                                sem = semester;
+                            }
+                            else if (typeof semester === "number") {
+                                sem = this.ensureSemester(semester);
+                            }
+                            else {
+                                throw new Error("\""+Grade.name+"\" could not be searched, because the given `semester` parameter is left undefined, "
+                                    +"while the given `subject` is a string and the given `module` is a number, "
+                                    +"which isn't sufficient information to properly determine what "
+                                    +"\"semester"+Grade.gradePathSeparator+"unclassified module"+Grade.gradePathSeparator+"subject\" path "
+                                    +"the grade to find belongs to. In this case, `semester` should be given a number or a Semester object."
+                                );
+                            }
+
+                            mod = this.ensureModule(module, sem);
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                        else {
+                            if (semester instanceof Semester) {
+                                sem = semester;
+                            }
+                            else if (typeof semester === "number") {
+                                sem = this.ensureSemester(semester);
+                            }
+                            else {
+                                throw new Error("\""+Grade.name+"\" could not be searched, because the given `semester` parameter is left undefined, "
+                                    +"while the given `subject` is a string and the given `module` is undefined, "
+                                    +"which isn't sufficient information to properly determine what "
+                                    +"\"semester"+Grade.gradePathSeparator+"unclassified module"+Grade.gradePathSeparator+"subject\" path "
+                                    +"the grade to find belongs to. In this case, `semester` should be given a number or a Semester object."
+                                );
+                            }
+
+                            mod = sem.unclassifiedModule;
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                    }
+
 
                     for (const g of this.grades) {
                         if (
                             grade instanceof Grade
                             ? g.equals(grade)
                             : (
-                                g.grade === (typeof grade === "string" ? parseFloat(grade) : grade)
+                                g.grade === grade
                                 &&
-                                g.subject.equals(subject)
+                                g.subject === subj
                                 &&
-                                g.module.name === (module instanceof Module ? module.name : module)
+                                g.module === mod
                                 &&
-                                g.semester.number === (semester instanceof Semester ? semester.number : (typeof semester === "string" ? parseInt(semester) : semester))
+                                g.semester === sem
                                 &&
-                                (coef && g.coef === (typeof coef === "string" ? parseFloat(coef) : coef))
+                                (coef && g.coef === coef)
                                 &&
                                 (title && g.title === title)
                                 &&
                                 (isSim && g.isSim === isSim)
                                 &&
-                                (classAvg && g.classAvg === (typeof classAvg === "string" ? parseFloat(classAvg) : classAvg))
+                                (classAvg && g.classAvg === classAvg)
                                 &&
                                 (prof && g.prof === prof)
                                 &&
                                 (date && g.date === date)
                                 &&
-                                (id && g.id === (typeof id === "string" ? parseInt(id) : id))
+                                (id && g.id === id)
+                                &&
+                                (
+                                    enabled === undefined
+                                    ||
+                                    (enabled === true && g.enabled === true)
+                                    ||
+                                    (enabled === false && g.enabled === false)
+                                )
                             )
                         ) return g
                     }
 
                     throw new Error(
                         "The Grade with the following informations is not known to this "+ECAMDashboard.name+":"
+                        +"\n- semester"+Grade.gradePathSeparator+"module"+Grade.gradePathSeparator+"subject: "+subj.toString()
                         +"\n- title: "+title
                         +"\n- grade: "+grade
                         +"\n- coef: "+coef
                         +"\n- date: "+date
-                        +"\n- sem\\mod\\subj: "+subj
                         +"\n- isSim: "+isSim
                         +"\n- classAvg: "+classAvg
                         +"\n- prof: "+prof
@@ -4825,53 +5089,131 @@ class ECAMDashboard {
                 }
 
 
+                // MARK: getEnabledGrade()
+                /**
+                 * Gets the enabled {@link Grade} known to ***this*** {@link ECAMDashboard} from the given informations.
+                 * 
+                 * @param {Grade|number}    grade           The value of the {@link Grade} (or the {@link Grade} itself), a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If undefined is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. 
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade} (default when no teacher was given: " — ")
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration (default when no date was given: " — ").
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation. 
+                 * 
+                 * @returns {Grade} The found enabled {@link Grade}.
+                 * @throws {Error} If no enabled {@link Grade} is found in ***this*** {@link ECAMDashboard} under the given informations, or if an improper combination of parameter was given.
+                 */
+                getEnabledGrade(grade, subject, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
+                    return this.getGrade(grade, subject, module, semester, coef, title, isSim, classAvg, prof, date, id, true)
+                }
+
+
                 // MARK: getDisabledGrade()
                 /**
-                 *
-                 * @param {Grade|number|string}                 grade
-                 * @param {Subject|string}                      subj
-                 * @param {Module|string|undefined}             module
-                 * @param {Semester|number|string|undefined}    semester
-                 * @param {number|string|undefined}             coef
-                 * @param {string|undefined}                    title
-                 * @param {boolean|undefined}                   isSim
-                 * @param {number|string|undefined}             classAvg
-                 * @param {string|undefined}                    prof
-                 * @param {string|undefined}                    date
-                 * @param {number|string|undefined}             id
+                 * Gets the disabled {@link Grade} known to ***this*** {@link ECAMDashboard} from the given informations.
                  * 
-                 * @returns {Grade}
-                 * @throws {Error} If the grade is not known to ***this*** {@link ECAMDashboard}.
+                 * @param {Grade|number}    grade           The value of the {@link Grade} (or the {@link Grade} itself), a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If undefined is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. 
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade} (default when no teacher was given: " — ")
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration (default when no date was given: " — ").
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation. 
+                 * 
+                 * @returns {Grade} The found disabled {@link Grade}.
+                 * @throws {Error} If no disabled {@link Grade} is found in ***this*** {@link ECAMDashboard} under the given informations, or if an improper combination of parameter was given.
                  */
-                getDisabledGrade(grade, subj, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
-                    const subject = this.getSubject(subj instanceof Subject ? subj.name : subj);
+                getDisabledGrade(grade, subject, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
+                    let sem  = semester;
+                    let mod  = module;
+                    let subj = subject;
+                    
+                    if (subject instanceof Subject) {
+                        subj = subject;
+                        mod = subj.module;
+                        sem = subj.semester;
+                    }
+                    else {
+                        if (module instanceof Module) {
+                            mod = module;
+                            sem = mod.semester;
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                        else if (typeof module === "string") {
+                            if (semester instanceof Semester) {
+                                sem = semester;
+                            }
+                            else if (typeof semester === "number") {
+                                sem = this.ensureSemester(semester);
+                            }
+                            else {
+                                throw new Error("\""+Grade.name+"\" could not be searched, because the given `semester` parameter is left undefined, "
+                                    +"while the given `subject` is a string and the given `module` is a number, "
+                                    +"which isn't sufficient information to properly determine what "
+                                    +"\"semester"+Grade.gradePathSeparator+"unclassified module"+Grade.gradePathSeparator+"subject\" path "
+                                    +"the grade to find belongs to. In this case, `semester` should be given a number or a Semester object."
+                                );
+                            }
+
+                            mod = this.ensureModule(module, sem);
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                        else {
+                            if (semester instanceof Semester) {
+                                sem = semester;
+                            }
+                            else if (typeof semester === "number") {
+                                sem = this.ensureSemester(semester);
+                            }
+                            else {
+                                throw new Error("\""+Grade.name+"\" could not be searched, because the given `semester` parameter is left undefined, "
+                                    +"while the given `subject` is a string and the given `module` is undefined, "
+                                    +"which isn't sufficient information to properly determine what "
+                                    +"\"semester"+Grade.gradePathSeparator+"unclassified module"+Grade.gradePathSeparator+"subject\" path "
+                                    +"the grade to find belongs to. In this case, `semester` should be given a number or a Semester object."
+                                );
+                            }
+
+                            mod = sem.unclassifiedModule;
+                            subj = this.ensureSubject(subj, mod);
+                        }
+                    }
 
                     for (const g of this.disabledGrades) {
                         if (
                             grade instanceof Grade
                             ? g.equals(grade)
                             : (
-                                g.grade === (typeof grade === "string" ? parseFloat(grade) : grade)
+                                g.grade === grade
                                 &&
-                                g.coef === (typeof coef === "string" ? parseFloat(coef) : coef)
+                                g.subject === subj
                                 &&
-                                g.subject.equals(subject)
+                                g.module === mod
                                 &&
-                                g.module.name === (module instanceof Module ? module.name : module)
+                                g.semester === sem
                                 &&
-                                g.semester.number === (semester instanceof Semester ? semester.number : (typeof semester === "string" ? parseInt(semester) : semester))
+                                (coef && g.coef === coef)
                                 &&
-                                g.title === title
+                                (title && g.title === title)
                                 &&
-                                g.isSim === isSim
+                                (isSim && g.isSim === isSim)
                                 &&
-                                g.classAvg === (typeof classAvg === "string" ? parseFloat(classAvg) : classAvg)
+                                (classAvg && g.classAvg === classAvg)
                                 &&
-                                g.prof === prof
+                                (prof && g.prof === prof)
                                 &&
-                                g.date === date
+                                (date && g.date === date)
                                 &&
-                                g.id === (typeof id === "string" ? parseInt(id) : id)
+                                (id && g.id === id)
                             )
                         ) return g
                     }
@@ -4882,7 +5224,7 @@ class ECAMDashboard {
                         +"\n- grade: "+grade
                         +"\n- coef: "+coef
                         +"\n- date: "+date
-                        +"\n- sem\\mod\\subj: "+subj
+                        +"\n- sem\\mod\\subj: "+subject
                         +"\n- isSim: "+isSim
                         +"\n- classAvg: "+classAvg
                         +"\n- prof: "+prof
@@ -4895,35 +5237,38 @@ class ECAMDashboard {
 
                 // MARK: hasGrade()
                 /**
-                 *
-                 * @param {Grade|number|string} grade
-                 * @param {Subject|string} subj
-                 * @param {Module|string|undefined} mod
-                 * @param {Semester|number|string|undefined} sem
-                 * @param {number|string|undefined} coef
-                 * @param {string|undefined} title
-                 * @param {boolean|undefined} isSim
-                 * @param {number|string|undefined} classAvg
-                 * @param {string|undefined} prof
-                 * @param {string|undefined} date
-                 * @param {number|string|undefined} id
+                 * Checks if a {@link Grade} is known to ***this*** {@link ECAMDashboard} under the given informations.
                  * 
-                 * @returns {boolean}
+                 * @param {Grade|number}    grade           The value of the {@link Grade} (or the {@link Grade} itself), a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If undefined is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. 
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade} (default when no teacher was given: " — ")
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration (default when no date was given: " — ").
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation. 
+                 * @param {boolean}         [enabled=true]  `true` if the {@link Grade} is enabled (so it counts in the calculation of the averages), `false` otherwise. 
+                 * 
+                 * @returns {boolean} `true` if a {@link Grade} exists in ***this*** {@link ECAMDashboard} under the given informations. `false` otherwise.
                  */
-                hasGrade(grade, subj, mod=undefined, sem=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
+                hasGrade(grade, subject, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined, enabled=undefined) {
                     try {
                         this.getGrade(
                             grade, 
-                            subj,
-                            mod, 
-                            sem, 
+                            subject,
+                            module, 
+                            semester, 
                             coef, 
                             title, 
                             isSim, 
                             classAvg, 
                             prof, 
                             date, 
-                            id
+                            id,
+                            enabled
                         );
                         return true;
                     }
@@ -4931,41 +5276,49 @@ class ECAMDashboard {
                 }
 
 
+                // MARK: hasEnabledGrade()
+                /**
+                 * Checks if an enabled {@link Grade} is known to ***this*** {@link ECAMDashboard} under the given informations.
+                 * 
+                 * @param {Grade|number}    grade           The value of the {@link Grade} (or the {@link Grade} itself), a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If undefined is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. 
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade} (default when no teacher was given: " — ")
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration (default when no date was given: " — ").
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation. 
+                 * 
+                 * @returns {boolean} `true` if an enabled {@link Grade} exists in ***this*** {@link ECAMDashboard} under the given informations. `false` otherwise.
+                 */
+                hasEnabledGrade(grade, subject, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
+                    return this.hasGrade(grade, subject, module, semester, coef, title, isSim, classAvg, prof, date, id, true)
+                }
+
+
                 // MARK: hasDisabledGrade()
                 /**
-                 *
-                 * @param {Grade|number|string} grade
-                 * @param {Subject|string} subj
-                 * @param {Module|string|undefined} mod
-                 * @param {Semester|number|string|undefined} sem
-                 * @param {number|string|undefined} coef
-                 * @param {string|undefined} title
-                 * @param {boolean|undefined} isSim
-                 * @param {number|string|undefined} classAvg
-                 * @param {string|undefined} prof
-                 * @param {string|undefined} date
-                 * @param {number|string|undefined} id
+                 * Checks if a disabled {@link Grade} is known to ***this*** {@link ECAMDashboard} under the given informations.
                  * 
-                 * @returns {boolean}
+                 * @param {Grade|number}    grade           The value of the {@link Grade} (or the {@link Grade} itself), a number no greater than 100, as a %.
+                 * @param {Subject|string}  subject         The {@link Subject} (or its name) of the {@link Grade}. If a string is given, the `semester` parameter MUST be non-undefined.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) of the {@link Grade}. If undefined is given, the unclassified {@link Module} of the semester will be used.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) of the {@link Grade}. MUST be non-undefined if a string is given to the `subject` parameter.
+                 * @param {number}          [coef]          Value of the coefficient of the {@link Grade} in its {@link Subject}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [title=" — "]   The title of the {@link Grade}.
+                 * @param {boolean}         [isSim=false]   `true` if the {@link Grade} is simulated, `false` otherwise. 
+                 * @param {number}          [classAvg]      Value of the class' average of the {@link Grade}, a positive float number no greater than 100, as a %.
+                 * @param {string}          [prof=" — "]    Name of the teacher.s who published the {@link Grade} (default when no teacher was given: " — ")
+                 * @param {string}          [date=" — "]    Date of publication of ***this*** {@link Grade} entered by the administration (default when no date was given: " — ").
+                 * @param {number}          [id]            A 17-digits *wannabe-unique* id number for a simulated {@link Grade}, built from the time stamp of its creation. 
+                 * 
+                 * @returns {boolean} `true` if a disabled {@link Grade} exists in ***this*** {@link ECAMDashboard} under the given informations. `false` otherwise.
                  */
-                hasDisabledGrade(grade, subj, mod=undefined, sem=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
-                    try {
-                        this.getDisabledGrade(
-                            grade, 
-                            subj,
-                            mod, 
-                            sem, 
-                            coef, 
-                            title, 
-                            isSim, 
-                            classAvg, 
-                            prof, 
-                            date, 
-                            id
-                        );
-                        return true;
-                    }
-                    catch(e) { return false; }
+                hasDisabledGrade(grade, subject, module=undefined, semester=undefined, coef=undefined, title=undefined, isSim=undefined, classAvg=undefined, prof=undefined, date=undefined, id=undefined) {
+                    return this.hasGrade(grade, subject, module, semester, coef, title, isSim, classAvg, prof, date, id, false)
                 }
 
 
@@ -5033,28 +5386,66 @@ class ECAMDashboard {
 
                 // MARK: addSubject()
                 /**
+                 * Adds a new {@link Subject} to ***this*** {@link ECAMDashboard} inside the given {@link Module}.
                  * 
-                 * @param {Subject|string}      subject 
-                 * @param {Module|string}       module 
-                 * @param {Semester|number}     semester
-                 * @param {number|undefined}    [coefficient=undefined]
-                 * @returns 
+                 * @param {string}          subject         The name of the {@link Subject} to create inside the given {@link Module}.
+                 * @param {Module|string}   [module]        The {@link Module} (or its name) the {@link Subject} to create will belong to. If the name is given, you must pass a value to the `semester` parameter.
+                 * @param {Semester|number} [semester]      The {@link Semester} (or its number) the {@link Subject} to create will belong to. Mandatory if the `module` parameter was given a string.
+                 * @param {number}          [coefficient]   The coefficient of the {@link Subject} to create. 100 by default.
+                 * 
+                 * @returns {Subject} The {@link Subject} that has been created.
+                 * @throws {Error} If the given `subject` already exists in the targeted {@link Module}.
                  */
-                addSubject(subject, module, semester, coefficient=undefined) {
-                    const sem  = this.ensureSemester(semester);
-                    const mod  = this.ensureModule(module, semester);
+                addSubject(subject, module=undefined, semester=undefined, coefficient=undefined) {
+                    let sem = semester;
+                    let mod = module;
+
+                    if (module instanceof Module) {
+                        mod = module;
+                    }
+                    else if (typeof module === "string") {
+                        if (semester !== undefined) {
+                            sem  = this.ensureSemester(semester);
+                            mod  = this.ensureModule(module, sem);
+                        }
+                        else {
+                            throw new Error("\""+Subject.name+"\" could not be created, "
+                                +"because the given `semester` parameter is left undefined, "
+                                +"while the given `module` is a number, "
+                                +"which isn't sufficient information to properly determine to what \"semester"+Grade.gradePathSeparator+"module\" path "
+                                +"the subject should be added. In this case, `semester` should be given a number or a Semester object."
+                            );
+                        }
+                    }
+                    else {
+                        if (semester !== undefined) {
+                            sem = this.ensureSemester(semester);
+                            mod = sem.unclassifiedModule;
+                        }
+                        else {
+                            throw new Error("\""+Subject.name+"\" could not be created, "
+                                +"because the given `semester` parameter is left undefined, "
+                                +"while the given `module` is undefined, "
+                                +"which isn't sufficient information to properly determine to what \"semester"+Grade.gradePathSeparator+"unclassified module\" path "
+                                +"the subject should be added. In this case, `semester` should be given a number or a Semester object."
+                            );
+                        }
+                    }
+
 
                     if (!this.hasSubject(subject, mod, sem)) {
-                        const newSubj = new Subject(subject instanceof Subject ? subject.name : subject, mod, coefficient);
+                        const newSubj = new Subject(subject, mod, coefficient);
+
                         this.subjects.push(newSubj);
+
                         return newSubj;
                     }
 
                     throw new Error(
                         "The "+Subject.name+" could not be created, as another exists under the same name: "
-                        +"\n- semester: "+(semester instanceof Semester ? semester.number : semester)
+                        +"\n- semester: "+(semester instanceof Semester ? semester.number : (semester === undefined ? (module instanceof Module ? module.semester : undefined) : semester))
                         +"\n- module: "+(module instanceof Module ? module.name : module)
-                        +"\n- name: "+(subject instanceof Subject ? subject.name : subject)
+                        +"\n- name: "+subject
                         +"\n- coef: "+coefficient
                     )
                 }
@@ -5113,9 +5504,9 @@ class ECAMDashboard {
                  * Tries to get the {@link Subject} corresponding to the given {@link Subject} (or its name),
                  * and if it does not exits, create it and return it.
                  * 
-                 * @param {Subject|string}            subject                   The {@link Subject} (or its name) to find/create in the data of ***this*** {@link ECAMDashboard}.
+                 * @param {Subject|string}    subject                   The {@link Subject} (or its name) to find/create in the data of ***this*** {@link ECAMDashboard}.
                  * @param {Module|string}     module                    The {@link Module} (or its name) to which should belong the {@link Subject} to find/create.
-                 * @param {Semester|number}   semester                  The {@link Semester} (or its number) to which should belong the {@link Subject} to find/create.
+                 * @param {Semester|number}   [semester]                The {@link Semester} (or its number) to which should belong the {@link Subject} to find/create.
                  * @param {number|undefined}  [coefficient=undefined]   The coefficient of the {@link Subject} to find/create. If the {@link Subject} did exist but the given coefficient does not match the current {@link Subject}'s coefficient, modify the {@link Subject}'s coefficient to make them match.
                  * 
                  * @returns {Subject} The {@link Subject} in the data of ***this*** {@link ECAMDashboard}, whether it was found or created.
@@ -5127,7 +5518,7 @@ class ECAMDashboard {
                         return subj;
                     }
                     catch (e) {
-                        const subj = this.addSubject(subject, module, semester, coefficient)
+                        const subj = this.addSubject(subject instanceof Subject ? subject.name : subject, module, semester, coefficient)
                         return subj;
                     }
                 }
@@ -5148,32 +5539,37 @@ class ECAMDashboard {
 
                 // MARK: addModule()
                 /**
+                 * Adds a {@link Module} to the backend of ***this*** {@link ECAMDashboard} inside the given {@link Semester}.
                  * 
-                 * @param {Module|string} module 
-                 * @param {Semester|number} semester 
+                 * @param {string}          module      The name of the {@link Module} to create.
+                 * @param {Semester|number} [semester]  The {@link Semester} (or its number) that will contain the created {@link Module}. If left undefined, the {@link ECAMDashboard.semester0 unknown Semester} will be used instead.
+                 * 
                  * @returns The {@link Module} created.
+                 * @throws {Error} If the name of the {@link Module} to create is already taken by another {@link Module} of the same {@link Semester}.
                  */
                 addModule(module, semester) {
-                    const sem = this.ensureSemester(semester);
+                    const sem = this.ensureSemester(semester !== undefined ? semester : this.semester0);
 
                     if (!this.hasModule(module, sem)) {
-                        const newMod = new Module(module instanceof Module ? module.name : module, sem);
+                        const newMod = new Module(module, sem);
                         this.modules.push(newMod);
                         return newMod;
                     }
 
-                    throw new Error("The "+Module.name+" could not be created, as another exists under the same name.")
+                    throw new Error("The \""+module+"\" "+Module.name+" could not be created in the "+sem+th(sem.number)+" "+Semester.name+", as another one exists under the same name.")
                 }
 
 
 
                 // MARK: getModule()
                 /**
+                 * Gets the {@link Module} corresponding to the given informations.
                  *
-                 * @param {Module|string} module
-                 * @param {Semester | number | undefined} semester
-                 * @returns {Module}
-                 * @throws {Error} If the module is not known to ***this*** {@link ECAMDashboard}.
+                 * @param {Module|string}       module      The {@link Module} (or its name) to find inside the given {@link Semester} (or its number) IF GIVEN, otherwise inside ***this*** {@link ECAMDashboard}'s backend.
+                 * @param {Semester | number}   [semester]  The {@link Semester} (or its number) in which the given {@link Module} (or its name) should be found.
+                 * 
+                 * @returns {Module} The found {@link Module}.
+                 * @throws {Error} If the module is not known to ***this*** {@link ECAMDashboard} or to the given {@link Semester} if given.
                  */
                 getModule(module, semester=undefined) {
                     if (semester instanceof Semester)   return semester.getModule(module);
@@ -5185,17 +5581,19 @@ class ECAMDashboard {
                         }
                     }
 
-                    throw new Error("Module of name \""+module+"\" is not known to this "+ECAMDashboard.name+".");
+                    throw new Error("The \""+module+"\" "+Module.name+" is not known to this "+ECAMDashboard.name+".");
                 }
 
 
 
                 // MARK: hasModule()
                 /**
+                 * Checks if a {@link Module} corresponding to the given informations exists.
                  *
-                 * @param {Module|string} module
-                 * @param {Semester|number|undefined} semester
-                 * @returns {boolean}
+                 * @param {Module|string}       module      The {@link Module} (or its name) to find inside the given {@link Semester} (or its number) IF GIVEN, otherwise inside ***this*** {@link ECAMDashboard}'s backend.
+                 * @param {Semester | number}   [semester]  The {@link Semester} (or its number) in which the given {@link Module} (or its name) should be found.
+                 * 
+                 * @returns {boolean} `true` if the {@link Module} could be found in ***this*** {@link ECAMDashboard} or in the given {@link Semester} if given. `false` otherwise.
                  */
                 hasModule(module, semester=undefined) {
                     try {
@@ -5209,11 +5607,12 @@ class ECAMDashboard {
 
                 // MARK: ensureModule()
                 /**
-                 * Tries to get the {@link Module} corresponding to the given {@link Module} (or its name),
-                 * and if it does not exits, create it and return it.
+                 * Tries to get the {@link Module} corresponding to the given informations,
+                 * and if it does not exist, create it.
                  * 
-                 * @param {Module|string}              module      The {@link Module} (or its name) to find/create in the data of ***this*** {@link ECAMDashboard}.
-                 * @param {Semester|number}     semester    The {@link Semester} (or its number) to which should belong the {@link Module} to find/create.
+                 * @param {Module|string}   module      The {@link Module} (or its name) to find/create in the data of ***this*** {@link ECAMDashboard}.
+                 * @param {Semester|number} [semester]  The {@link Semester} (or its number) to which should belong the {@link Module} to find/create. In case the {@link Module} has to be created, but {@link Semester} was left undefined, it will be created in the {@link ECAMDashboard.semester0 unknown Semester}.
+                 * 
                  * @returns {Module} The {@link Module} in the data of ***this*** {@link ECAMDashboard}, whether it was found or created.
                  */
                 ensureModule(module, semester) {
@@ -5222,7 +5621,7 @@ class ECAMDashboard {
                         return mod;
                     }
                     catch (e) {
-                        const mod = this.addModule(module, semester);
+                        const mod = this.addModule(module instanceof Module ? module.name : module, semester !== undefined ? semester : this.semester0);
                         return mod;
                     }
                 }
@@ -5268,28 +5667,36 @@ class ECAMDashboard {
 
                 // MARK: addSemester()
                 /**
+                 * Adds a {@link Semester} from the given informations to ***this*** {@link ECAMDashboard}.
                  * 
-                 * @param {Semester|number} semester 
-                 * @returns 
+                 * @param {Semester|number} semester The {@link Semester} to add to ***this*** {@link ECAMDashboard}, or the number of the {@link Semester} to create in ***this*** {@link ECAMDashboard}.
+                 * 
+                 * @returns {Semester} The added/created {@link Semester}.
+                 * @throws {Error} If a {@link Semester} exists in ***this*** {@link ECAMDashboard} with the same number as the {@link Semester} to add/create.
                  */
                 addSemester(semester) {
                     if (!this.hasSemester(semester)) {
-                        const newSem = new Semester(semester instanceof Semester ? semester.number : semester);
+                        const newSem = semester instanceof Semester ? semester : new Semester(semester);
                         this.semesters[newSem.number] = newSem;
                         return newSem;
                     }
 
-                    throw new Error("The "+Semester.name+" could not be created, as another exists under the same number.");
+                    throw new Error(
+                        "The "+semester+th(semester instanceof Semester ? semester.number : semester)+" "+Semester.name
+                        +" could not be created, as another exists under the same number."
+                    );
                 }
 
 
 
                 // MARK: getSemester()
                 /**
+                 * Gets the {@link Semester} corresponding to the given informations from ***this*** {@link ECAMDashboard}.
                  *
-                 * @param {Semester|number} semester
-                 * @returns {Semester}
-                 * @throws {Error} If the semester is not known to ***this*** {@link ECAMDashboard}.
+                 * @param {Semester|number} semester The {@link Semester} (or its number) to get from this {@link ECAMDashboard}.
+                 * 
+                 * @returns {Semester} The found {@link Semester}.
+                 * @throws {Error} If no {@link Semester} could be found under the given informations in ***this*** {@link ECAMDashboard}.
                  */
                 getSemester(semester) {
                     for (const sem of this.semesters) {
@@ -5307,9 +5714,11 @@ class ECAMDashboard {
 
                 // MARK: hasSemester()
                 /**
+                 * Checks if a {@link Semester} exists under the given informations in ***this*** {@link ECAMDashboard}.
                  * 
-                 * @param {Semester|number} semester 
-                 * @returns {boolean}
+                 * @param {Semester|number} semester The {@link Semester} (or its number) to get from this {@link ECAMDashboard}.
+                 * 
+                 * @returns {boolean} `true` if the informations matches that of a {@link Semester} in ***this*** {@link ECAMDashboard}. `false` otherwise.
                  */
                 hasSemester(semester) {
                     try {
@@ -5358,7 +5767,7 @@ class ECAMDashboard {
 
             // MARK: initCSS()
             /**
-             * Inserts a CSSSyleSheet in the document, initializing the CSS classes needed for ***this*** {@link ECAMDashboard}.
+             * Inserts a CSSSyleSheet in the document, initializing all the CSS classes needed for ***this*** {@link ECAMDashboard}.
              */
             initCSS() {
 
@@ -6315,7 +6724,7 @@ class ECAMDashboard {
             // MARK: render()
             /**
              * Creates the {@link HTMLElement} associated with ***this*** {@link ECAMDashboard}.
-             * If it already exists, update its content.
+             * If it already exists, updates its content.
              * 
              * @param {boolean} [fadeIn=false] 
              */
@@ -6451,7 +6860,7 @@ class ECAMDashboard {
                 +
                 `<div class="main-average-card" id="main-average-card">
                     <div class="average-display">
-                        <div class="average-number" ${this.offline ? "style=\"padding-top: 0px;\"" : ""}>${this.average}</div>
+                        <div class="average-number" ${this.offline ? "style=\"padding-top: 0px;\"" : ""}>${Math.round(100*(this.average*(Grade.denominator/100)))/100}</div>
                         <div class="average-label"></div>
                     </div>
                     <div class="average-stats">
@@ -6687,7 +7096,7 @@ class ECAMDashboard {
 
 
                 const avgLabel = /** @type {HTMLElement} */ (document.querySelector(".average-label"));
-                avgLabel.innerHTML  = `/20 ${new LanguageSensitiveObject({fr: "Moyenne Générale", en: "Global Average"}).content}`;
+                avgLabel.innerHTML  = `${Grade.denominator === 100 ? "%" : "/"+Grade.denominator} ${new LanguageSensitiveObject({fr: "Moyenne Générale", en: "Global Average"}).content}`;
 
                 const statLabelsArray = document.querySelectorAll(".stat-label");
                 statLabelsArray[0].innerHTML = new LanguageSensitiveObject({fr: "Notes", en: "Grades"}).content;
@@ -7084,9 +7493,9 @@ class ECAMDashboard {
 
             // MARK: cacheModuleConfig()
             /**
+             * Saves the {@link ModuleConfig} of the user into its cache.
              * 
-             * @param {any} [moduleConfig] 
-             * @returns {this}
+             * @param {ModuleConfig} [moduleConfig] The configuration of the {@link Module}s of the user. Leave undefined to use {@link ECAMDashboard.moduleConfig} directly.
              */
             cacheModuleConfig(moduleConfig=undefined) {
                 localStorage.setItem(
@@ -7102,7 +7511,9 @@ class ECAMDashboard {
             // MARK: retrieveCachedModuleConfig()
             /**
              * Attempts to find in the cache of the user a moduleConfig v3, and prepares the moduleConfig object.
-             * If couldn't find any, tries to get an old moduleConfig from the cache, and translates it before saving it as a moduleConfig v3.
+             * If no cache item exists under this key, tries to get an old moduleConfig from the cache, and translates it before saving it as a moduleConfig v3.
+             * 
+             * @returns {ModuleConfig}
              */
             retrieveCachedModuleConfig() {
 
@@ -7197,12 +7608,13 @@ class ECAMDashboard {
             // TODO
             /**
              * Saves the simulated {@link Grade}s into the cache of the user.
-             * @param {any} [value] 
+             * 
+             * @param {Grade[]} [grades] The {@link Grade}s to save into the cache of the user. Leave undefine to use {@link ECAMDashboard.simGrades} directly.
              */
-            cacheSimGrades(value=undefined) {
+            cacheSimGrades(grades=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.simGrades, 
-                    Array(value ? value : this.sim).join(" "+Grade.gradesSeparator+" ")
+                    Array(grades ? grades : this.sim).join(" "+Grade.gradesSeparator+" ")
                 );
                 return this;
             }
@@ -7212,6 +7624,8 @@ class ECAMDashboard {
             // MARK: retrieveCachedSimGrades()
             /**
              * Retrieves the simulated {@link Grade}s from the cache of the user.
+             * 
+             * @returns {Grade[]} The simulated {@link Grade}s parsed from the user's cache.
              */
             retrieveCachedSimGrades() {
                 /** @type { Grade[] } */
@@ -7265,10 +7679,10 @@ class ECAMDashboard {
                                     const g = grade;
                                     const simGrade = this.addGrade(
                                         g.grade,
-                                        g.coef,
                                         g.subject,
                                         mod[0],
                                         g.semester,
+                                        g.coef,
                                         g.type,
                                         g.__sim,
                                         g.classAvg === " — " ? undefined : g.classAvg,
@@ -7298,14 +7712,14 @@ class ECAMDashboard {
 
             // MARK: cacheSettings()
             /**
+             * Saves the {@link Settings} that have changes from their default value into the user's cache.
              * 
-             * @param {Settings} [value] 
-             * @returns {this}
+             * @param {Settings} [settings] The {@link Settings} to save into the user's cache.
              */
-            cacheSettings(value=undefined) {
+            cacheSettings(settings=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.settings, 
-                    (value ? value?.toCacheString() : this.settings?.toCacheString()) || "[]"
+                    (settings ? settings?.toCacheString() : this.settings?.toCacheString()) || "[]"
                 );
                 return this;
             }
@@ -7313,6 +7727,11 @@ class ECAMDashboard {
 
 
             // MARK: retrieveCachedSettings()
+            /**
+             * Retrieves the {@link Settings} saved in the user's cache.
+             * 
+             * @returns {Settings} The {@link Settings} parsed from the user's cache.
+             */
             retrieveCachedSettings() {
 
                 const cachedSettings = localStorage.getItem(ECAMDashboard.cacheKeys.settings);
@@ -7340,23 +7759,29 @@ class ECAMDashboard {
 
             // MARK: cacheKeyboardShortcuts
             /**
+             * Saves the {@link KeyboardShortcuts} configuration into the user's cache.
              * 
-             * @param {KeyboardShortcuts} [value] 
+             * @param {KeyboardShortcuts} [keyboardShortcuts] The {@link KeyboardShortcuts} configuration to save into the user's cache.
              */
-            cacheKeyboardShortcuts(value=undefined) {
+            cacheKeyboardShortcuts(keyboardShortcuts=undefined) {
                 localStorage.setItem(
                     ECAMDashboard.cacheKeys.keyboardShortcuts,
-                    value ? value.toCacheString() : this.keyboardShortcuts.toCacheString()
+                    keyboardShortcuts ? keyboardShortcuts.toCacheString() : this.keyboardShortcuts.toCacheString()
                 );
             }
 
 
 
             // MARK: retrieveCachedKeyboardShortcuts
+            /**
+             * Retrieves the {@link KeyboardShortcuts} configuration saved in the user's cache.
+             * 
+             * @returns {KeyboardShortcuts} The {@link KeyboardShortcuts} parsed from the user's cache.
+             */
             retrieveCachedKeyboardShortcuts() {
                 const stringifiedKeyboardShortcuts = localStorage.getItem(ECAMDashboard.cacheKeys.keyboardShortcuts);
                 const parsedKeyboardShortcuts = JSON.parse(stringifiedKeyboardShortcuts || "{}");
-                const out = new KeyboardShortcuts(this, parsedKeyboardShortcuts);
+                const out = new KeyboardShortcuts(parsedKeyboardShortcuts);
 
                 this.cacheKeyboardShortcuts(out)
                 return out;
@@ -7385,73 +7810,94 @@ class ECAMDashboard {
 
 
 
-const error =
-    (window.location.pathname === "/c/portal/login" && window.location.search.match(/redirect/) ? "servers are down" : undefined)
-    ||
-    (window.location.pathname !== "/group/education/notes" ? "not in grades" : undefined)
-    ||
-    false
+
+
+
+// MARK: ——————————————————
 ;
 
-if (!error) {
-    window.onload = () => {
 
-        const greyGridTable = /** @type {HTMLElement} */ (document.querySelector(".greyGridTable"));
-        const intranetFold = document.createElement("div");
-        intranetFold.className = "intranet-fold";
-        intranetFold.innerHTML = `
-            <div class="intranet-text">
-                <div class="intranet-toggle fold-icon">△</div>
-                <div class="semester-name jura">
-                    <div class="intranet-subtext"></div>
+
+
+
+
+
+
+//#region ====  DASHBOARD   STARTUP  ====
+
+
+
+    const error =
+        (window.location.pathname === "/c/portal/login" && window.location.search.match(/redirect/) ? "servers are down" : undefined)
+        ||
+        (window.location.pathname !== "/group/education/notes" ? "not in grades" : undefined)
+        ||
+        false
+    ;
+
+    if (!error) {
+        window.onload = () => {
+
+            const greyGridTable = /** @type {HTMLElement} */ (document.querySelector(".greyGridTable"));
+            const intranetFold = document.createElement("div");
+            intranetFold.className = "intranet-fold";
+            intranetFold.innerHTML = `
+                <div class="intranet-text">
+                    <div class="intranet-toggle fold-icon">△</div>
+                    <div class="semester-name jura">
+                        <div class="intranet-subtext"></div>
+                    </div>
+                    <div class="intranet-toggle fold-icon">△</div>
                 </div>
-                <div class="intranet-toggle fold-icon">△</div>
-            </div>
-        `;
-        document.querySelector("#currentNote")?.insertBefore(intranetFold, greyGridTable);
+            `;
+            document.querySelector("#currentNote")?.insertBefore(intranetFold, greyGridTable);
 
-        intranetFold.onclick = (e) => {
-            const header            = /** @type {HTMLElement} */ (e.target)?.closest('.intranet-fold');
-            const intranetTable     = /** @type {HTMLElement} */ (document.querySelector('.greyGridTable'));
-            const intranetToggle    = /** @type {NodeListOf<HTMLElement>} */ (header?.querySelectorAll('.intranet-toggle'));
+            intranetFold.onclick = (e) => {
+                const header            = /** @type {HTMLElement} */ (e.target)?.closest('.intranet-fold');
+                const intranetTable     = /** @type {HTMLElement} */ (document.querySelector('.greyGridTable'));
+                const intranetToggle    = /** @type {NodeListOf<HTMLElement>} */ (header?.querySelectorAll('.intranet-toggle'));
 
-            intranetToggle.forEach(t => {
-                if (t.previousElementSibling == null){
-                    t.classList.toggle('openLeft')
+                intranetToggle.forEach(t => {
+                    if (t.previousElementSibling == null){
+                        t.classList.toggle('openLeft')
+                    } else {
+                        t.classList.toggle('openRight');
+                    }
+                });
+
+                if (intranetTable?.style)
+                if (intranetTable.style.display == 'none') {
+                    intranetTable.style.display = 'block';
                 } else {
-                    t.classList.toggle('openRight');
+                    intranetTable.style.display = 'none';
                 }
-            });
-
-            if (intranetTable?.style)
-            if (intranetTable.style.display == 'none') {
-                intranetTable.style.display = 'block';
-            } else {
-                intranetTable.style.display = 'none';
             }
-        }
 
-        greyGridTable.style.display = "none";
+            greyGridTable.style.display = "none";
 
-        /** @type {any} */ (globalThis).ecamDash = new ECAMDashboard(error);
-    };
-}
-else if (error === "servers are down") {
-    document.body.style.background = "#a1a1a1";
-
-    /** @type {any} */ (globalThis).ecamDash = new ECAMDashboard(true);
-}
-else {
-    console.log("Looking somewhere else than in the grades: showing only the \"Notes\" button in the dockbar.");
-    window.onload = () => {
-        const notes = document.createElement("li");
-        notes.className = "private-community";
-        notes.title     = "Notes";
-        notes.innerHTML = `<a href="/group/education/notes"><span class="site-name">Notes</span></a>`;
-
-        const shortcutsBar = /** @type {HTMLElement} */ (document.querySelector("#ecam-place-menu"));
-        shortcutsBar.querySelector(".taglib-my-places")?.appendChild(notes);
+            /** @type {any} */ (globalThis).ecamDash = ECAMDashboard.initInstance(error);
+        };
     }
-}
+    else if (error === "servers are down") {
+        document.body.style.background = "#a1a1a1";
 
-// delete /** @type {any} */ (globalThis).ECAMDashboard
+        /** @type {any} */ (globalThis).ecamDash = ECAMDashboard.initInstance(true);
+    }
+    else {
+        console.log("Looking somewhere else than in the grades: showing only the \"Notes\" button in the dockbar.");
+        window.onload = () => {
+            const notes = document.createElement("li");
+            notes.className = "private-community";
+            notes.title     = "Notes";
+            notes.innerHTML = `<a href="/group/education/notes"><span class="site-name">Notes</span></a>`;
+
+            const shortcutsBar = /** @type {HTMLElement} */ (document.querySelector("#ecam-place-menu"));
+            shortcutsBar.querySelector(".taglib-my-places")?.appendChild(notes);
+        }
+    }
+
+    // delete /** @type {any} */ (globalThis).ECAMDashboard
+
+//#endregion 
+
+// MARK: _________________________________________
