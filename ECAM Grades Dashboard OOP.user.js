@@ -968,6 +968,31 @@
 
 
 
+            // MARK: properFormatDisplay()
+            /**
+             * Calculates the proper way to display the given {@link Grade} (or number),
+             * with respect to the {@link Grade.denominator denominator} and the {@link Grade.reverseOrderValue reverseOrderValue}
+             * settings defined by the user.
+             * 
+             * @param {Grade|number} grade The {@link Grade} (or a number, supposed to be the value of a grade or an average) which's displayable value will be calculated.
+             * 
+             * @returns {number} A number properly formatted to respect the display settings of the user, calculated from the given {@link Grade} or number (supposed to be the value of a grade or an average).
+             */
+            static display(grade) {
+                const number = grade instanceof Grade ? grade.grade : grade;
+
+                if (Grade.reverseOrderValue) {
+                    const x = (number)*(Grade.denominator/100);
+                    const d = Grade.denominator;
+                    return Math.round(100*((((d-x)*(d-1))/d) + 1))/100
+                }
+                else {
+                    return Math.round(100*(number*(Grade.denominator/100)))/100
+                }
+            }
+
+
+
             // MARK: updateUpHierarchyStats()
             /**
              * Updates the statistics of ***this*** {@link Grade}, as well as that of the whole hierarchy above it (its {@link Subject}, {@link Module} and {@link Semester}).
@@ -3299,7 +3324,7 @@
                     en: "If you set it to 100, a percentage will be displayed instead of \".../100\".",
                     fr: "Si tu mets 100, un pourcentage sera affiché au lieu de \".../100\".",
                 }),
-                (value) => { Grade.denominator = value; if (ECAMDashboard.dashboardInitialized) ECAMDashboard.render(); }
+                (value) => { Grade.denominator = value; ECAMDashboard.render(); }
             );
 
 
@@ -3317,7 +3342,7 @@
                     ,
                 }),
                 undefined,
-                () => { Grade.reverseOrderValue == !Grade.reverseOrderValue; ECAMDashboard.render(); }
+                (value) => { Grade.reverseOrderValue = value; ECAMDashboard.render(); }
             );
 
         //#endregion 
@@ -4600,7 +4625,8 @@ class ECAMDashboard {
              * @param {boolean} [fadeIn] 
              */
             static render(fadeIn) {
-                return ECAMDashboard.instance.render(fadeIn);
+                if (ECAMDashboard.dashboardInitialized) ECAMDashboard.instance.render(fadeIn);
+                return ECAMDashboard.instance;
             }
 
         //#endregion 
@@ -6860,7 +6886,7 @@ class ECAMDashboard {
                 +
                 `<div class="main-average-card" id="main-average-card">
                     <div class="average-display">
-                        <div class="average-number" ${this.offline ? "style=\"padding-top: 0px;\"" : ""}>${Math.round(100*(this.average*(Grade.denominator/100)))/100}</div>
+                        <div class="average-number" ${this.offline ? "style=\"padding-top: 0px;\"" : ""}>${Grade.display(this.average)}</div>
                         <div class="average-label"></div>
                     </div>
                     <div class="average-stats">
